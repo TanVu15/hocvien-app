@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+/* Bảng màu theo bản thiết kế: nền tối, nhấn xanh chanh */
+@theme {
+  --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
+
+  --color-bg: #111315;
+  --color-nav: #15181b;
+  --color-sheet: #1a1d20;
+  --color-card: #1c1f23;
+  --color-field: #23272b;
+  --color-line: #2b3036;
+  --color-line2: #3a4048;
+
+  --color-ink: #f3f4f1;
+  --color-soft: #c9cdd2;
+  --color-mute: #a3a9b0;
+  --color-dim: #6f767e;
+
+  --color-lime: #c8f25a;
+  --color-lime-hi: #e2ff96;
+  --color-lime-tint: #1e2617;
+  --color-lime-line: #3b4a22;
+  --color-lime-deep: #2e3a16;
+
+  --color-warn: #ffa14a;
+  --color-warn-tint: #3a2a18;
+
+  --color-pause: #8ec2ff;
+  --color-pause-tint: #17222f;
+  --color-pause-deep: #1a2c40;
+  --color-pause-line: #2a4058;
+}
+
+html,
+body,
+#root {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-dim);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}

@@ -1,0 +1,11 @@
+node_modules
+dist
+*.local
+.env
+.env.local
+tsconfig.tsbuildinfo
+*service-account*.json
+.firebase
+*-debug.log
+.DS_Store
+Thumbs.db
