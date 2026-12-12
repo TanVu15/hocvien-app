@@ -168,7 +168,7 @@ export function Segmented<T extends string>({
           {/* Máy 375px: 4 ô × ~85px không đủ cho cả icon lẫn nhãn — nhãn bị cắt
               thành «THỰ…» ở hai tab liền nhau, không phân biệt được. Nhãn quan
               trọng hơn icon nên icon chỉ hiện từ sm trở lên. */}
-          {Icon && <Icon size={13} className="hidden shrink-0 sm:block" />}
+          {Icon && <Icon size={13} className="hidden shrink-0" />}
           <span className="truncate">{label}</span>
         </button>
       ))}

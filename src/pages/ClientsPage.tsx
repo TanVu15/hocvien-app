@@ -121,7 +121,7 @@ export default function ClientsPage() {
         )}
         <div className="grid grid-cols-3 gap-2">
           <Stat n={counts.active} label="Đang tập" />
-          <Stat n={counts.soon} label="Sắp hết gói" tone="text-warn" />
+          <Stat n={counts.soon} label="Sắp / đã hết gói" tone="text-warn" />
           <Stat n={counts.pause} label="Bảo lưu" tone="text-pause" />
         </div>
 

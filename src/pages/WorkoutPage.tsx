@@ -74,9 +74,15 @@ export default function WorkoutPage() {
     })
   }, [draft, plansLoading, apptsLoading, plans, appts, params])
 
-  // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được
+  // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được. Chỉ lưu khi đã ghi gì đó —
+  // mở ra xem rồi quay lại thì không để lại buổi "đang tập dở".
   useEffect(() => {
-    if (draft) localStorage.setItem(draftKey(id), JSON.stringify(draft))
+    if (!draft) return
+    const touched =
+      draft.note.trim() !== '' ||
+      draft.exercises.some((e) => e.sets.some((s) => s.done || s.kg || s.reps))
+    if (touched) localStorage.setItem(draftKey(id), JSON.stringify(draft))
+    else localStorage.removeItem(draftKey(id))
   }, [draft, id])
 
   useEffect(() => {
