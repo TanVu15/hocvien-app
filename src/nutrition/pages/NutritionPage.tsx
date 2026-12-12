@@ -528,7 +528,10 @@ export interface ShareContext {
 function TargetsTab({
   onOpenPlans,
   onContext,
+  lockedClientId,
 }: {
+  /** Mở từ hồ sơ học viên: cố định học viên này, ẩn ô chọn. */
+  lockedClientId?: string
   onOpenPlans: (goal: Goal, tier: BudgetTier) => void
   /** Đẩy chỉ tiêu lên trang để tab Thực đơn co giãn khẩu phần & xuất ảnh. */
   onContext: (ctx: ShareContext) => void
@@ -539,7 +542,7 @@ function TargetsTab({
   // `?client=` — mở thẳng chỉ tiêu của một học viên (từ hồ sơ, hoặc quay về sau
   // khi nhập đánh giá) thay vì bắt PT chọn lại trong danh sách.
   const [searchParams] = useSearchParams()
-  const [clientId, setClientId] = useState(() => searchParams.get('client') ?? '')
+  const [clientId, setClientId] = useState(() => lockedClientId ?? searchParams.get('client') ?? '')
   // Nhập tay — cho khách mới chưa có hồ sơ, hoặc khi chưa kịp đánh giá.
   const [manual, setManual] = useState({ weight: '70', bodyFat: '', height: '170', age: '30' })
   const [manualGoal, setManualGoal] = useState<Goal>('giảm mỡ')
@@ -628,7 +631,7 @@ function TargetsTab({
   return (
     <div className="space-y-4">
       <section className="card space-y-3 p-4">
-        <div className="space-y-1">
+        <div className={lockedClientId ? 'hidden' : 'space-y-1'}>
           <label className={labelClass}>Học viên</label>
           <select
             value={clientId}
@@ -1732,7 +1735,7 @@ function SuppsTab({ clientName }: { clientName?: string }) {
 
 // ---------------------------------------------------------------------------
 
-export function NutritionPage() {
+export function NutritionPage({ clientId }: { clientId?: string } = {}) {
   const [tab, setTab] = useState<Tab>('targets')
   const [tier, setTier] = useState<BudgetTier>('tiết kiệm')
   const [planMode, setPlanMode] = useState<PlanMode>('thực đơn mẫu')
@@ -1758,7 +1761,7 @@ export function NutritionPage() {
 
   return (
     <div className="space-y-4">
-      <div>
+      <div className={clientId ? 'hidden' : ''}>
         <h2 className="font-display text-2xl font-extrabold tracking-tight text-on-surface">
           Dinh dưỡng
         </h2>
@@ -1774,6 +1777,7 @@ export function NutritionPage() {
       <div className={tab === 'targets' ? '' : 'hidden'}>
         <TargetsTab
           onContext={setShare}
+          lockedClientId={clientId}
           onOpenPlans={(g, t) => {
             setGoalOverride(g)
             setTier(t)

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { MessageCircle, Pause, Phone, Play, Plus } from 'lucide-react'
+import { ChevronRight, MessageCircle, Pause, Phone, Play, Plus, Salad } from 'lucide-react'
 import { useUid } from '../lib/auth'
 import { useAppointments, useClient, usePlans, useWeights, useWorkouts } from '../lib/db'
 import { fmt, fmtDay, fmtShort, pkgStatus, today, DOW_SHORT, weekday } from '../lib/dates'
@@ -184,6 +184,15 @@ export default function ProfilePage() {
             )}
           </div>
           {sortedW.length > 1 && <Sparkline values={sortedW.slice(-8).map((w) => w.kg)} width={120} height={56} />}
+        </Link>
+
+        <Link to={`/hoc-vien/${id}/dinh-duong`} className="flex items-center gap-3.5 rounded-[18px] bg-card p-4">
+          <Salad size={22} className="text-lime" />
+          <div className="flex flex-1 flex-col gap-1">
+            <Label>Dinh dưỡng</Label>
+            <span className="text-sm text-soft">Chỉ tiêu calo, thực đơn, thực phẩm, bổ sung</span>
+          </div>
+          <ChevronRight size={20} className="text-mute" />
         </Link>
 
         <Card className="flex flex-col gap-3">

@@ -63,11 +63,11 @@ export default function App() {
       <Route path="/giao-an/:planId" element={<PlansPage />} />
       <Route path="/buoi-tap" element={<TodayPage />} />
       <Route
-        path="/dinh-duong"
+        path="/hoc-vien/:id/dinh-duong"
         element={
           <Suspense
             fallback={
-              <Screen nav>
+              <Screen>
                 <Spinner />
               </Screen>
             }
