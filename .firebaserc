@@ -1,5 +1,12 @@
 {
   "projects": {
-    "default": "your-project"
+    "default": "ptsp-d8402"
+  },
+  "targets": {
+    "ptsp-d8402": {
+      "hosting": {
+        "hocvien": ["hocvien-pt"]
+      }
+    }
   }
 }

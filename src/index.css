@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './nutrition/nutrition.css';
 
 /* Bảng màu theo bản thiết kế: nền tối, nhấn xanh chanh */
 @theme {

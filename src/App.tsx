@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 import { firebaseConfigured } from './lib/firebase'
@@ -13,6 +14,8 @@ import TodayPage from './pages/TodayPage'
 import WeightPage from './pages/WeightPage'
 import HistoryPage from './pages/HistoryPage'
 import PlansPage from './pages/PlansPage'
+
+const NutritionRoute = lazy(() => import('./pages/NutritionRoute'))
 
 export default function App() {
   const { user, ready } = useAuth()
@@ -59,6 +62,20 @@ export default function App() {
       <Route path="/giao-an" element={<PlansPage />} />
       <Route path="/giao-an/:planId" element={<PlansPage />} />
       <Route path="/buoi-tap" element={<TodayPage />} />
+      <Route
+        path="/dinh-duong"
+        element={
+          <Suspense
+            fallback={
+              <Screen nav>
+                <Spinner />
+              </Screen>
+            }
+          >
+            <NutritionRoute />
+          </Suspense>
+        }
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

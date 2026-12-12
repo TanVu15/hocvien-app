@@ -20,6 +20,8 @@ export default function ClientFormPage() {
   const [birthYear, setBirthYear] = useState('')
   const [weight, setWeight] = useState('')
   const [goal, setGoal] = useState('')
+  const [gender, setGender] = useState<'male' | 'female' | ''>('')
+  const [height, setHeight] = useState('')
   const [days, setDays] = useState<number | null>(90)
   const [customDays, setCustomDays] = useState('')
   const [start, setStart] = useState(fmt(today()))
@@ -35,6 +37,8 @@ export default function ClientFormPage() {
     setBirthYear(client.birthYear)
     setGoal(client.goal)
     setWeight(client.startWeight ? String(client.startWeight).replace('.', ',') : '')
+    setGender(client.gender ?? '')
+    setHeight(client.heightCm ? String(client.heightCm) : '')
   }, [client])
 
   const pkgDays = customDays ? parseInt(customDays, 10) || 0 : days ?? 0
@@ -51,6 +55,8 @@ export default function ClientFormPage() {
       birthYear: birthYear.trim(),
       goal: goal.trim(),
       startWeight: parseNum(weight),
+      heightCm: parseNum(height),
+      ...(gender ? { gender } : {}),
     }
     setBusy(true)
     setError('')
@@ -100,6 +106,20 @@ export default function ClientFormPage() {
           <div className="grid grid-cols-2 gap-2.5">
             <Field label="Năm sinh" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="1998" />
             <Field label="Cân nặng ban đầu" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="kg" />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13px] text-soft">Giới tính</span>
+              <div className="grid grid-cols-2 gap-2">
+                <Chip on={gender === 'male'} onClick={() => setGender(gender === 'male' ? '' : 'male')}>
+                  Nam
+                </Chip>
+                <Chip on={gender === 'female'} onClick={() => setGender(gender === 'female' ? '' : 'female')}>
+                  Nữ
+                </Chip>
+              </div>
+            </div>
+            <Field label="Chiều cao" inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="cm" />
           </div>
           <Area label="Mục tiêu / ghi chú" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Ví dụ: giảm mỡ, đau gối trái nhẹ" />
         </section>

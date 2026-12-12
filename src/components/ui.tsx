@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { CalendarDays, ChevronLeft, ClipboardList, Dumbbell, Loader2, Users } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ClipboardList, Dumbbell, Loader2, Salad, Users } from 'lucide-react'
 import type { PkgStatus } from '../lib/dates'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
@@ -53,7 +53,7 @@ function BottomNav() {
   const item = ({ isActive }: { isActive: boolean }) =>
     cx('flex flex-col items-center justify-center gap-1 text-xs font-semibold', isActive ? 'text-lime' : 'text-mute')
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid h-[76px] max-w-md grid-cols-4 border-t border-line bg-nav pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid h-[76px] max-w-md grid-cols-5 border-t border-line bg-nav pb-[env(safe-area-inset-bottom)]">
       <NavLink to="/" end className={item}>
         <Users size={22} />
         Học viên
@@ -69,6 +69,10 @@ function BottomNav() {
       <NavLink to="/buoi-tap" className={item}>
         <Dumbbell size={22} />
         Buổi tập
+      </NavLink>
+      <NavLink to="/dinh-duong" className={item}>
+        <Salad size={22} />
+        Dinh dưỡng
       </NavLink>
     </nav>
   )
