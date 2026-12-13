@@ -194,7 +194,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
       <div
         role="dialog"
         aria-label={title}
-        className="mx-auto flex max-h-[92dvh] w-full max-w-md flex-col gap-3.5 overflow-y-auto rounded-t-3xl border-t border-line bg-sheet px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-2.5"
+        className="mx-auto flex max-h-[92dvh] w-full max-w-md flex-col gap-3.5 overflow-y-auto *:shrink-0 rounded-t-3xl border-t border-line bg-sheet px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-2.5"
         onClick={(e) => e.stopPropagation()}
       >
         <span className="h-1 w-10 self-center rounded bg-line2" />

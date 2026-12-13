@@ -5,6 +5,7 @@ import { useUid } from '../lib/auth'
 import { addAppointment, deleteAppointment, updateAppointment, useAppointments, useClients, usePlans, useWorkouts } from '../lib/db'
 import { addDays, DOW_LONG, DOW_SHORT, fmt, fmtShort, parseVN, pkgStatus, startOfWeek, today, weekday } from '../lib/dates'
 import { onDay, repeatLabel } from '../lib/schedule'
+import PlanPicker from '../components/PlanPicker'
 import { BigTitle, Button, Chip, Empty, Field, Label, Screen, Sheet, cx } from '../components/ui'
 import type { Appointment } from '../lib/types'
 
@@ -19,6 +20,7 @@ export default function SchedulePage() {
   const [day, setDay] = useState(today())
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<Appointment | null>(null)
+  const [choosing, setChoosing] = useState(false)
 
   const week = useMemo(() => {
     const s = startOfWeek(day)
@@ -87,7 +89,10 @@ export default function SchedulePage() {
               <span className="w-12 pt-3.5 text-sm font-bold">{a.time}</span>
               <button
                 type="button"
-                onClick={() => setPicked(a)}
+                onClick={() => {
+                  setPicked(a)
+                  setChoosing(false)
+                }}
                 className={cx(
                   'flex flex-1 flex-col gap-0.5 rounded-[14px] border-t-[3px] px-3.5 py-3 text-left',
                   done ? 'border-dim bg-card' : day === today() ? 'border-lime bg-lime-tint' : warn ? 'border-warn bg-card' : 'border-line2 bg-card',
@@ -125,6 +130,30 @@ export default function SchedulePage() {
               {picked.repeat.length ? ` · ${repeatLabel(picked)}` : ''}
             </span>
             <Button onClick={() => navigate(`/hoc-vien/${picked.clientId}/tap?appt=${picked.id}`)}>Bắt đầu buổi tập</Button>
+            <button
+              type="button"
+              aria-expanded={choosing}
+              onClick={() => setChoosing((v) => !v)}
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-line2 px-3.5 py-2 text-left text-sm"
+            >
+              <span className="min-w-0 truncate">
+                Giáo án: <b>{planOf(picked.planId)?.name ?? 'chưa gắn'}</b>
+              </span>
+              <span className="shrink-0 font-bold text-lime">{choosing ? 'Đóng' : 'Đổi'}</span>
+            </button>
+            {choosing && (
+              <PlanPicker
+                plans={plans}
+                value={picked.planId}
+                noneLabel="Không dùng giáo án"
+                onPick={(p) => {
+                  const planId = p?.id ?? null
+                  setPicked({ ...picked, planId })
+                  setChoosing(false)
+                  void updateAppointment(uid, picked.id, { planId })
+                }}
+              />
+            )}
             <Link to={`/hoc-vien/${picked.clientId}`} className="flex h-12 items-center justify-center rounded-xl border border-line2 text-sm font-bold">
               Xem hồ sơ
             </Link>
@@ -236,11 +265,11 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
             {plan ? 'Sửa giáo án' : 'Soạn giáo án'}
           </Link>
         </div>
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setPlanId(null)}
-            className={cx('h-10 shrink-0 rounded-full border px-3 text-[13px] font-bold', planId === null ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
+            className={cx('min-h-10 rounded-full border px-3 text-[13px] font-bold', planId === null ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
           >
             Không dùng
           </button>
@@ -249,7 +278,7 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
               key={p.id}
               type="button"
               onClick={() => setPlanId(p.id)}
-              className={cx('h-10 shrink-0 rounded-full border px-3 text-[13px] font-bold whitespace-nowrap', planId === p.id ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
+              className={cx('min-h-10 max-w-full rounded-full border px-3 text-left text-[13px] font-bold', planId === p.id ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
             >
               {p.name}
             </button>

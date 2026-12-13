@@ -1,12 +1,13 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Check, ClipboardList, Users, X } from 'lucide-react'
+import { Check, ChevronDown, ClipboardList, Users, X } from 'lucide-react'
 import { useUid } from '../lib/auth'
 import { saveWorkout, useAppointments, useClients, usePlans } from '../lib/db'
 import { clock, today } from '../lib/dates'
 import { alternativesFor } from '../lib/alternatives'
 import RestTimer, { type RestTimerHandle } from '../components/RestTimer'
-import { Screen, Spinner, cx } from '../components/ui'
+import PlanPicker from '../components/PlanPicker'
+import { Screen, Sheet, Spinner, cx } from '../components/ui'
 import { partnerIn } from '../lib/schedule'
 import type { Client, Plan, WorkoutExercise } from '../lib/types'
 
@@ -24,8 +25,16 @@ interface Draft {
 
 const draftKey = (clientId: string) => `hv-draft-${clientId}`
 
+/** Đã ghi gì thật chưa: tích set, nhập số, ghi chú, hoặc gõ/đổi tên bài. */
+function isTouched(d: Draft): boolean {
+  return (
+    d.note.trim() !== '' ||
+    d.exercises.some((e) => e.name.trim() !== (e.plan?.name ?? '').trim() || e.sets.some((s) => s.done || s.kg || s.reps))
+  )
+}
+
 export function hasDraft(clientId: string): boolean {
-  return localStorage.getItem(draftKey(clientId)) !== null
+  return loadDraft(clientId) !== null
 }
 
 /** Người tập cùng ghi trong buổi dở (nếu là buổi tập đôi) */
@@ -36,7 +45,9 @@ export function draftPartner(clientId: string): string | null {
 function loadDraft(clientId: string): Draft | null {
   try {
     const raw = localStorage.getItem(draftKey(clientId))
-    return raw ? (JSON.parse(raw) as Draft) : null
+    const d = raw ? (JSON.parse(raw) as Draft) : null
+    // Nháp trống (bản cũ để lại) thì bỏ qua, nếu không nó che mất giáo án gắn ở lịch.
+    return d && isTouched(d) ? d : null
   } catch {
     return null
   }
@@ -49,6 +60,16 @@ function fromPlan(plan: Plan | null): WorkoutExercise[] {
     plan: it,
     sets: Array.from({ length: Math.max(1, parseInt(it.sets, 10) || 3) }, () => ({ kg: '', reps: '', done: false })),
   }))
+}
+
+/** Đồng hồ buổi tập — tách riêng để mỗi giây chỉ vẽ lại dòng này, không vẽ lại cả trang. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(iv)
+  }, [])
+  return <span className="font-bold text-lime tabular-nums">{clock((now - since) / 1000)}</span>
 }
 
 interface SessionHandle {
@@ -74,14 +95,8 @@ export default function WorkoutPage() {
   const sessions = useRef<(SessionHandle | null)[]>([])
   const [active, setActive] = useState(0)
   const [startedAt] = useState(() => loadDraft(id)?.startedAt ?? Date.now())
-  const [now, setNow] = useState(Date.now())
   const [saving, setSaving] = useState(false)
   const [picking, setPicking] = useState(false)
-
-  useEffect(() => {
-    const iv = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(iv)
-  }, [])
 
   const pool = useMemo(() => [...new Set(plans.flatMap((p) => p.items.map((i) => i.name)))], [plans])
 
@@ -136,7 +151,7 @@ export default function WorkoutPage() {
           <div className="flex min-w-0 flex-1 flex-col">
             <h1 className="truncate text-lg font-extrabold">{partner ? 'Tập đôi' : client.name}</h1>
             <span className="text-[13px] text-mute">
-              Đã tập <span className="font-bold text-lime tabular-nums">{clock((now - startedAt) / 1000)}</span>
+              Đã tập <Elapsed since={startedAt} />
             </span>
           </div>
           {!partner && (
@@ -253,6 +268,7 @@ function Session({
     }
   })
   const [swap, setSwap] = useState(-1)
+  const [choosing, setChoosing] = useState(false)
 
   // Thêm người tập đôi giữa chừng: ghi vào nháp để mở lại vẫn là buổi đôi.
   const pid = partner?.id ?? null
@@ -263,10 +279,7 @@ function Session({
   // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được. Chỉ lưu khi đã ghi gì đó —
   // mở ra xem rồi quay lại thì không để lại buổi "đang tập dở".
   useEffect(() => {
-    const touched =
-      draft.note.trim() !== '' ||
-      draft.exercises.some((e) => e.sets.some((s) => s.done || s.kg || s.reps))
-    if (touched) localStorage.setItem(draftKey(id), JSON.stringify(draft))
+    if (isTouched(draft)) localStorage.setItem(draftKey(id), JSON.stringify(draft))
     else localStorage.removeItem(draftKey(id))
   }, [draft, id])
 
@@ -303,6 +316,8 @@ function Session({
   const setEx = (ei: number, fn: (e: WorkoutExercise) => WorkoutExercise) => set({ exercises: d.exercises.map((e, i) => (i === ei ? fn(e) : e)) })
 
   function choosePlan(plan: Plan | null) {
+    setChoosing(false)
+    if ((plan?.id ?? null) === d.planId) return
     const untouched = d.exercises.every((e) => e.sets.every((s) => !s.done && !s.kg && !s.reps))
     if (!untouched && !confirm('Đổi giáo án sẽ thay toàn bộ bài đang ghi. Tiếp tục?')) return
     set({ planId: plan?.id ?? null, planName: plan?.name ?? '', exercises: fromPlan(plan) })
@@ -325,21 +340,16 @@ function Session({
       <div className={cx('flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-3', hidden && 'hidden')}>
         <div className="flex items-center gap-2.5 rounded-[14px] bg-lime-deep px-3 py-2.5">
           <ClipboardList size={18} className="shrink-0 text-lime" />
-          <label className="flex min-w-0 flex-1 flex-col">
-            <span className="text-xs text-soft">Theo giáo án</span>
-            <select
-              value={d.planId ?? ''}
-              onChange={(e) => choosePlan(plans.find((p) => p.id === e.target.value) ?? null)}
-              className="-ml-1 h-7 bg-transparent text-[15px] font-bold text-lime-hi outline-none"
-            >
-              <option value="">Buổi tự do</option>
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <button type="button" onClick={() => setChoosing(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-xs text-soft">Theo giáo án · chạm để chọn</span>
+              <span className="truncate text-[15px] font-bold text-lime-hi">{plan?.name ?? 'Buổi tự do'}</span>
+            </span>
+            <ChevronDown size={18} className="shrink-0 text-lime" />
+          </button>
+          <Sheet open={choosing} onClose={() => setChoosing(false)} title="Chọn giáo án">
+            <PlanPicker plans={plans} value={d.planId} onPick={choosePlan} noneLabel="Buổi tự do" />
+          </Sheet>
           <Link to={plan ? `/giao-an/${plan.id}` : '/giao-an'} className="shrink-0 px-1 py-2.5 text-[13px] font-bold text-lime">
             Mở giáo án
           </Link>
