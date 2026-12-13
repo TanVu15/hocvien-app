@@ -263,7 +263,8 @@ function Session({
       planName: plan?.name ?? '',
       exercises: fromPlan(plan),
       note: '',
-      saveBack: true,
+      // Tập đôi chung giáo án: mặc định không ghi ngược, kẻo mức tạ người này đè người kia.
+      saveBack: !partner,
       partnerId: partner?.id ?? null,
     }
   })
@@ -273,7 +274,7 @@ function Session({
   // Thêm người tập đôi giữa chừng: ghi vào nháp để mở lại vẫn là buổi đôi.
   const pid = partner?.id ?? null
   useEffect(() => {
-    setDraft((x) => (x.partnerId === pid ? x : { ...x, partnerId: pid }))
+    setDraft((x) => (x.partnerId === pid ? x : { ...x, partnerId: pid, saveBack: pid ? false : x.saveBack }))
   }, [pid])
 
   // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được. Chỉ lưu khi đã ghi gì đó —
@@ -479,7 +480,7 @@ function Session({
         {d.planId && (
           <label className="flex min-h-11 items-center gap-2.5 text-sm text-soft">
             <input type="checkbox" checked={d.saveBack} onChange={(e) => set({ saveBack: e.target.checked })} className="size-5 accent-lime" />
-            Lưu các bài đã đổi vào giáo án cho buổi sau
+            {partner ? `Lưu bài và mức tạ của ${client.name} vào giáo án cho buổi sau` : 'Lưu các bài đã đổi vào giáo án cho buổi sau'}
           </label>
         )}
 
