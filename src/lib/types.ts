@@ -36,7 +36,7 @@ export interface Client {
   nutritionPrefs?: import('../nutrition/types').NutritionPrefs
 }
 
-export type PkgEventType = 'start' | 'renew' | 'pause'
+export type PkgEventType = 'start' | 'renew' | 'pause' | 'edit'
 
 export interface PkgEvent {
   id: string

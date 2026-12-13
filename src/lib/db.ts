@@ -160,6 +160,24 @@ export async function pausePackage(uid: string, c: Client, from: ISODate, days: 
   } satisfies Omit<PkgEvent, 'id'>)
 }
 
+/** Sửa tay ngày bắt đầu / kết thúc của gói (nhập sai, tặng thêm ngày, đổi lịch…) */
+export async function editPackageDates(uid: string, c: Client, start: ISODate, end: ISODate, note: string) {
+  const days = diffDays(start, end)
+  const pkg = c.pkg ? { ...c.pkg, start, end, days } : { days, start, end, price: '' }
+  await updateDoc(ref(p.client(uid, c.id)), { pkg })
+  await addDoc(col(p.events(uid, c.id)), {
+    type: 'edit',
+    at: today(),
+    days,
+    endBefore: c.pkg?.end ?? null,
+    endAfter: end,
+    from: start,
+    to: end,
+    ...(note ? { note } : {}),
+    createdAt: Date.now(),
+  } satisfies Omit<PkgEvent, 'id'>)
+}
+
 /** Học viên quay lại tập sớm: trả lại số ngày bảo lưu chưa dùng */
 export async function endPauseEarly(uid: string, c: Client) {
   if (!c.pkg || !c.pause) return

@@ -148,7 +148,7 @@ export default function HistoryPage() {
                 <CreditCard size={20} className={e.type === 'pause' ? 'text-pause' : 'text-lime'} />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm font-bold">
-                    {e.type === 'start' ? `Đăng ký gói ${e.days} ngày` : e.type === 'renew' ? `Gia hạn ${e.days} ngày` : e.days < 0 ? 'Kết thúc bảo lưu sớm' : `Bảo lưu ${e.days} ngày`}
+                    {e.type === 'edit' ? `Sửa ngày gói (${e.days} ngày)` : e.type === 'start' ? `Đăng ký gói ${e.days} ngày` : e.type === 'renew' ? `Gia hạn ${e.days} ngày` : e.days < 0 ? 'Kết thúc bảo lưu sớm' : `Bảo lưu ${e.days} ngày`}
                   </span>
                   <span className="text-xs text-mute">Hiệu lực đến {fmt(e.endAfter)}</span>
                 </div>
