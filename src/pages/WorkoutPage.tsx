@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Check, ClipboardList, X } from 'lucide-react'
+import { Check, ClipboardList, Users, X } from 'lucide-react'
 import { useUid } from '../lib/auth'
-import { saveWorkout, useAppointments, useClient, usePlans } from '../lib/db'
+import { saveWorkout, useAppointments, useClients, usePlans } from '../lib/db'
 import { clock, today } from '../lib/dates'
 import { alternativesFor } from '../lib/alternatives'
 import RestTimer, { type RestTimerHandle } from '../components/RestTimer'
 import { Screen, Spinner, cx } from '../components/ui'
-import type { Plan, WorkoutExercise } from '../lib/types'
+import { partnerIn } from '../lib/schedule'
+import type { Client, Plan, WorkoutExercise } from '../lib/types'
 
 interface Draft {
   startedAt: number
@@ -17,12 +18,19 @@ interface Draft {
   exercises: WorkoutExercise[]
   note: string
   saveBack: boolean
+  /** Buổi tập đôi: người tập cùng (mở lại buổi dở thì vẫn là buổi đôi) */
+  partnerId?: string | null
 }
 
 const draftKey = (clientId: string) => `hv-draft-${clientId}`
 
 export function hasDraft(clientId: string): boolean {
   return localStorage.getItem(draftKey(clientId)) !== null
+}
+
+/** Người tập cùng ghi trong buổi dở (nếu là buổi tập đôi) */
+export function draftPartner(clientId: string): string | null {
+  return loadDraft(clientId)?.partnerId ?? null
 }
 
 function loadDraft(clientId: string): Draft | null {
@@ -43,47 +51,32 @@ function fromPlan(plan: Plan | null): WorkoutExercise[] {
   }))
 }
 
+interface SessionHandle {
+  doneSets: () => number
+  save: () => Promise<void>
+  discard: () => void
+}
+
+/**
+ * Trang buổi tập. Tập 1 kèm 1 hoặc **tập đôi** (PT nhóm 2 người): hai học viên
+ * tập cùng giờ, mỗi người một bảng bài/set riêng, chuyển qua lại bằng 2 tab
+ * trên đầu, dùng chung đồng hồ nghỉ. Kết thúc thì lưu một buổi cho mỗi người.
+ */
 export default function WorkoutPage() {
   const { id = '' } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const uid = useUid()
-  const { data: client } = useClient(uid, id)
+  const { data: clients, loading: clientsLoading } = useClients(uid)
   const { data: plans, loading: plansLoading } = usePlans(uid)
   const { data: appts, loading: apptsLoading } = useAppointments(uid)
   const timer = useRef<RestTimerHandle>(null)
-
-  const [draft, setDraft] = useState<Draft | null>(() => loadDraft(id))
-  const [swap, setSwap] = useState(-1)
+  const sessions = useRef<(SessionHandle | null)[]>([])
+  const [active, setActive] = useState(0)
+  const [startedAt] = useState(() => loadDraft(id)?.startedAt ?? Date.now())
   const [now, setNow] = useState(Date.now())
   const [saving, setSaving] = useState(false)
-
-  // Bắt đầu buổi mới: lấy giáo án gắn với lịch (nếu có)
-  useEffect(() => {
-    if (draft || plansLoading || apptsLoading) return
-    const appt = appts.find((a) => a.id === params.get('appt'))
-    const plan = plans.find((p) => p.id === appt?.planId) ?? null
-    setDraft({
-      startedAt: Date.now(),
-      date: today(),
-      planId: plan?.id ?? null,
-      planName: plan?.name ?? '',
-      exercises: fromPlan(plan),
-      note: '',
-      saveBack: true,
-    })
-  }, [draft, plansLoading, apptsLoading, plans, appts, params])
-
-  // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được. Chỉ lưu khi đã ghi gì đó —
-  // mở ra xem rồi quay lại thì không để lại buổi "đang tập dở".
-  useEffect(() => {
-    if (!draft) return
-    const touched =
-      draft.note.trim() !== '' ||
-      draft.exercises.some((e) => e.sets.some((s) => s.done || s.kg || s.reps))
-    if (touched) localStorage.setItem(draftKey(id), JSON.stringify(draft))
-    else localStorage.removeItem(draftKey(id))
-  }, [draft, id])
+  const [picking, setPicking] = useState(false)
 
   useEffect(() => {
     const iv = setInterval(() => setNow(Date.now()), 1000)
@@ -92,14 +85,220 @@ export default function WorkoutPage() {
 
   const pool = useMemo(() => [...new Set(plans.flatMap((p) => p.items.map((i) => i.name)))], [plans])
 
-  if (!draft || !client)
+  if (plansLoading || apptsLoading || clientsLoading)
     return (
       <Screen>
         <Spinner />
       </Screen>
     )
 
+  const appt = appts.find((a) => a.id === params.get('appt'))
+  const partnerId = params.get('with') ?? (appt ? partnerIn(appt, id) : null) ?? draftPartner(id)
+  const client = clients.find((c) => c.id === id)
+  const partner = partnerId && partnerId !== id ? clients.find((c) => c.id === partnerId) : undefined
+  if (!client)
+    return (
+      <Screen>
+        <Spinner />
+      </Screen>
+    )
+  const people: Client[] = partner ? [client, partner] : [client]
+
+  async function finish() {
+    const handles = sessions.current.slice(0, people.length)
+    const done = handles.reduce((n, h) => n + (h?.doneSets() ?? 0), 0)
+    if (done === 0 && !confirm('Chưa tích set nào. Vẫn lưu buổi tập?')) return
+    setSaving(true)
+    for (const h of handles) await h?.save()
+    navigate(`/hoc-vien/${id}/lich-su`, { replace: true })
+  }
+
+  function discard() {
+    if (!confirm(partner ? 'Huỷ buổi tập đôi này? Dữ liệu đang ghi của cả 2 người sẽ mất.' : 'Huỷ buổi tập này? Dữ liệu đang ghi sẽ mất.')) return
+    sessions.current.slice(0, people.length).forEach((h) => h?.discard())
+    navigate(-1)
+  }
+
+  function addPartner(cid: string) {
+    setPicking(false)
+    const next = new URLSearchParams(params)
+    next.set('with', cid)
+    setParams(next, { replace: true })
+  }
+
+  return (
+    <div className="mx-auto flex h-dvh w-full max-w-md flex-col bg-bg">
+      <header className="flex flex-col gap-2 border-b border-line px-3 pb-2.5 pt-[max(16px,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Huỷ buổi" onClick={discard} className="flex size-11 shrink-0 items-center justify-center rounded-xl text-mute">
+            <X size={22} />
+          </button>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h1 className="truncate text-lg font-extrabold">{partner ? 'Tập đôi' : client.name}</h1>
+            <span className="text-[13px] text-mute">
+              Đã tập <span className="font-bold text-lime tabular-nums">{clock((now - startedAt) / 1000)}</span>
+            </span>
+          </div>
+          {!partner && (
+            <button
+              type="button"
+              onClick={() => setPicking((v) => !v)}
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-lime-line px-3 text-[13px] font-bold text-lime"
+            >
+              <Users size={16} /> Tập đôi
+            </button>
+          )}
+          <button type="button" onClick={finish} disabled={saving} className="h-10 rounded-xl bg-lime px-4 text-[13px] font-bold text-bg disabled:opacity-50">
+            {saving ? 'Đang lưu…' : 'Kết thúc'}
+          </button>
+        </div>
+        {picking && !partner && (
+          <label className="flex flex-col gap-1 px-1 text-xs text-soft">
+            Chọn người tập cùng
+            <select
+              defaultValue=""
+              onChange={(e) => e.target.value && addPartner(e.target.value)}
+              className="h-11 rounded-xl border border-line bg-field px-3 text-[15px] text-ink"
+            >
+              <option value="">— Chọn học viên —</option>
+              {[...clients]
+                .filter((c) => c.id !== id)
+                .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        {partner && (
+          <div role="tablist" className="grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1">
+            {people.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={active === i}
+                onClick={() => setActive(i)}
+                className={cx('h-10 truncate rounded-[10px] px-2 text-sm font-bold', active === i ? 'bg-lime text-bg' : 'text-mute')}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {people.map((c, i) => (
+        <Session
+          key={c.id}
+          ref={(h) => {
+            sessions.current[i] = h
+          }}
+          uid={uid}
+          client={c}
+          partner={partner ? people[1 - i] : undefined}
+          plans={plans}
+          apptPlanId={appt?.planId ?? null}
+          startedAt={startedAt}
+          pool={pool}
+          timer={timer}
+          hidden={active !== i}
+        />
+      ))}
+
+      <RestTimer ref={timer} />
+    </div>
+  )
+}
+
+function Session({
+  ref,
+  uid,
+  client,
+  partner,
+  plans,
+  apptPlanId,
+  startedAt,
+  pool,
+  timer,
+  hidden,
+}: {
+  ref?: Ref<SessionHandle>
+  uid: string
+  client: Client
+  partner?: Client
+  plans: Plan[]
+  apptPlanId: string | null
+  startedAt: number
+  pool: string[]
+  timer: RefObject<RestTimerHandle | null>
+  hidden: boolean
+}) {
+  const id = client.id
+  const [draft, setDraft] = useState<Draft>(() => {
+    const saved = loadDraft(id)
+    if (saved) return { ...saved, partnerId: partner?.id ?? saved.partnerId ?? null }
+    const plan = plans.find((p) => p.id === apptPlanId) ?? null
+    return {
+      startedAt,
+      date: today(),
+      planId: plan?.id ?? null,
+      planName: plan?.name ?? '',
+      exercises: fromPlan(plan),
+      note: '',
+      saveBack: true,
+      partnerId: partner?.id ?? null,
+    }
+  })
+  const [swap, setSwap] = useState(-1)
+
+  // Thêm người tập đôi giữa chừng: ghi vào nháp để mở lại vẫn là buổi đôi.
+  const pid = partner?.id ?? null
+  useEffect(() => {
+    setDraft((x) => (x.partnerId === pid ? x : { ...x, partnerId: pid }))
+  }, [pid])
+
+  // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được. Chỉ lưu khi đã ghi gì đó —
+  // mở ra xem rồi quay lại thì không để lại buổi "đang tập dở".
+  useEffect(() => {
+    const touched =
+      draft.note.trim() !== '' ||
+      draft.exercises.some((e) => e.sets.some((s) => s.done || s.kg || s.reps))
+    if (touched) localStorage.setItem(draftKey(id), JSON.stringify(draft))
+    else localStorage.removeItem(draftKey(id))
+  }, [draft, id])
+
   const d = draft
+
+  useImperativeHandle(ref, () => ({
+    doneSets: () => d.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0),
+    save: async () => {
+      const exercises = d.exercises
+        .filter((e) => e.name.trim() || e.sets.some((s) => s.done))
+        .map((e) => ({ ...e, name: e.name.trim() || 'Bài chưa đặt tên' }))
+      const plan = d.saveBack && d.planId ? plans.find((p) => p.id === d.planId) ?? null : null
+      await saveWorkout(
+        uid,
+        {
+          clientId: id,
+          date: d.date,
+          startedAt: d.startedAt,
+          endedAt: Date.now(),
+          planId: d.planId,
+          planName: d.planName,
+          exercises,
+          note: d.note.trim(),
+          ...(partner ? { partnerId: partner.id, partnerName: partner.name } : {}),
+        },
+        plan,
+      )
+      localStorage.removeItem(draftKey(id))
+    },
+    discard: () => localStorage.removeItem(draftKey(id)),
+  }))
+
   const set = (patch: Partial<Draft>) => setDraft({ ...d, ...patch })
   const setEx = (ei: number, fn: (e: WorkoutExercise) => WorkoutExercise) => set({ exercises: d.exercises.map((e, i) => (i === ei ? fn(e) : e)) })
 
@@ -120,58 +319,10 @@ export default function WorkoutPage() {
     if (nowDone) timer.current?.start()
   }
 
-  async function finish() {
-    const exercises = d.exercises
-      .filter((e) => e.name.trim() || e.sets.some((s) => s.done))
-      .map((e) => ({ ...e, name: e.name.trim() || 'Bài chưa đặt tên' }))
-    const doneSets = exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0)
-    if (doneSets === 0 && !confirm('Chưa tích set nào. Vẫn lưu buổi tập?')) return
-    setSaving(true)
-    const plan = d.saveBack && d.planId ? plans.find((p) => p.id === d.planId) ?? null : null
-    await saveWorkout(
-      uid,
-      {
-        clientId: id,
-        date: d.date,
-        startedAt: d.startedAt,
-        endedAt: Date.now(),
-        planId: d.planId,
-        planName: d.planName,
-        exercises,
-        note: d.note.trim(),
-      },
-      plan,
-    )
-    localStorage.removeItem(draftKey(id))
-    navigate(`/hoc-vien/${id}/lich-su`, { replace: true })
-  }
-
-  function discard() {
-    if (!confirm('Huỷ buổi tập này? Dữ liệu đang ghi sẽ mất.')) return
-    localStorage.removeItem(draftKey(id))
-    navigate(-1)
-  }
-
   const plan = plans.find((p) => p.id === d.planId)
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-md flex-col bg-bg">
-      <header className="flex items-center gap-2 border-b border-line px-3 pb-2.5 pt-[max(16px,env(safe-area-inset-top))]">
-        <button type="button" aria-label="Huỷ buổi" onClick={discard} className="flex size-11 shrink-0 items-center justify-center rounded-xl text-mute">
-          <X size={22} />
-        </button>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="truncate text-lg font-extrabold">{client.name}</h1>
-          <span className="text-[13px] text-mute">
-            Đã tập <span className="font-bold text-lime tabular-nums">{clock((now - d.startedAt) / 1000)}</span>
-          </span>
-        </div>
-        <button type="button" onClick={finish} disabled={saving} className="h-10 rounded-xl bg-lime px-4 text-[13px] font-bold text-bg disabled:opacity-50">
-          {saving ? 'Đang lưu…' : 'Kết thúc'}
-        </button>
-      </header>
-
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-3">
+      <div className={cx('flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-3', hidden && 'hidden')}>
         <div className="flex items-center gap-2.5 rounded-[14px] bg-lime-deep px-3 py-2.5">
           <ClipboardList size={18} className="shrink-0 text-lime" />
           <label className="flex min-w-0 flex-1 flex-col">
@@ -333,8 +484,5 @@ export default function WorkoutPage() {
           />
         </label>
       </div>
-
-      <RestTimer ref={timer} />
-    </div>
   )
 }

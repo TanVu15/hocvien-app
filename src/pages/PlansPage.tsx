@@ -96,7 +96,7 @@ function PlanList() {
           </Empty>
         ) : (
           sorted.map((p) => {
-            const users = new Set(appts.filter((a) => a.planId === p.id).map((a) => a.clientId))
+            const users = new Set(appts.filter((a) => a.planId === p.id).flatMap((a) => (a.partnerId ? [a.clientId, a.partnerId] : [a.clientId])))
             const names = clients.filter((c) => users.has(c.id)).map((c) => c.name.split(' ').slice(-2).join(' '))
             return (
               <Link key={p.id} to={`/giao-an/${p.id}`} className="flex flex-col gap-1.5 rounded-[18px] bg-card p-4">

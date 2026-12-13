@@ -176,7 +176,10 @@ function WorkoutCard({ w, onDelete }: { w: Workout; onDelete: () => void }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-2xl bg-card p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-base font-bold">{w.planName || 'Buổi tự do'}</span>
+        <span className="text-base font-bold">
+          {w.planName || 'Buổi tự do'}
+          {w.partnerName ? <span className="text-sm font-semibold text-lime"> · tập đôi với {w.partnerName}</span> : null}
+        </span>
         <span className="text-xs text-mute">
           {t(w.startedAt)} – {t(w.endedAt)}
         </span>

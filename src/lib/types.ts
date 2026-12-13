@@ -84,6 +84,8 @@ export interface Appointment {
   repeat: number[]
   /** Những ngày đã huỷ của lịch lặp */
   skip?: ISODate[]
+  /** PT nhóm 2 người (tập đôi): học viên thứ hai của buổi */
+  partnerId?: string | null
 }
 
 export interface WorkoutSet {
@@ -108,4 +110,7 @@ export interface Workout {
   planName: string
   exercises: WorkoutExercise[]
   note: string
+  /** Buổi tập đôi: người tập cùng */
+  partnerId?: string | null
+  partnerName?: string
 }

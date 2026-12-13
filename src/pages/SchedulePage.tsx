@@ -5,7 +5,7 @@ import { useUid } from '../lib/auth'
 import { addAppointment, deleteAppointment, updateAppointment, useAppointments, useClients, usePlans, useWorkouts } from '../lib/db'
 import { addDays, DOW_LONG, DOW_SHORT, fmt, fmtShort, parseVN, pkgStatus, startOfWeek, today, weekday } from '../lib/dates'
 import { onDay, repeatLabel } from '../lib/schedule'
-import { BigTitle, Button, Empty, Field, Label, Screen, Sheet, cx } from '../components/ui'
+import { BigTitle, Button, Chip, Empty, Field, Label, Screen, Sheet, cx } from '../components/ui'
 import type { Appointment } from '../lib/types'
 
 export default function SchedulePage() {
@@ -28,6 +28,7 @@ export default function SchedulePage() {
   const items = onDay(appts, day)
   const doneKey = new Set(workouts.map((w) => `${w.clientId}|${w.date}`))
   const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? 'Học viên đã xoá'
+  const namesOf = (a: Appointment) => (a.partnerId ? `${nameOf(a.clientId)} & ${nameOf(a.partnerId)}` : nameOf(a.clientId))
   const planOf = (id: string | null) => (id ? plans.find((p) => p.id === id) : undefined)
   const [y, m] = day.split('-')
 
@@ -77,7 +78,7 @@ export default function SchedulePage() {
         {items.length === 0 && <Empty>Ngày này chưa có buổi tập.</Empty>}
         {items.map((a) => {
           const c = clients.find((x) => x.id === a.clientId)
-          const done = doneKey.has(`${a.clientId}|${day}`)
+          const done = doneKey.has(`${a.clientId}|${day}`) || (a.partnerId ? doneKey.has(`${a.partnerId}|${day}`) : false)
           const s = c ? pkgStatus(c, day) : null
           const warn = s && (s.kind === 'soon' || s.kind === 'expired')
           const plan = planOf(a.planId)
@@ -92,7 +93,10 @@ export default function SchedulePage() {
                   done ? 'border-dim bg-card' : day === today() ? 'border-lime bg-lime-tint' : warn ? 'border-warn bg-card' : 'border-line2 bg-card',
                 )}
               >
-                <span className={cx('text-[15px] font-bold', done && 'text-soft')}>{nameOf(a.clientId)}</span>
+                <span className={cx('text-[15px] font-bold', done && 'text-soft')}>
+                  {namesOf(a)}
+                  {a.partnerId && <span className="ml-1.5 rounded-full border border-lime-line px-1.5 py-0.5 text-[11px] font-bold text-lime">Tập đôi</span>}
+                </span>
                 <span className="text-[13px] text-mute">
                   {plan ? `Giáo án: ${plan.name}` : 'Chưa gắn giáo án'}
                   {done ? ' · đã xong' : ''}
@@ -113,7 +117,7 @@ export default function SchedulePage() {
         onSaved={() => setOpen(false)}
       />
 
-      <Sheet open={Boolean(picked)} onClose={() => setPicked(null)} title={picked ? nameOf(picked.clientId) : ''}>
+      <Sheet open={Boolean(picked)} onClose={() => setPicked(null)} title={picked ? namesOf(picked) : ''}>
         {picked && (
           <>
             <span className="text-sm text-soft">
@@ -166,19 +170,24 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
   const [time, setTime] = useState('17:30')
   const [planId, setPlanId] = useState<string | null>(null)
   const [repeat, setRepeat] = useState<number[]>([])
+  const [duo, setDuo] = useState(false)
+  const [partnerId, setPartnerId] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
   const cid = clientId || sortedClients[0]?.id || ''
   const plan = plans.find((p) => p.id === planId)
+  const partners = sortedClients.filter((c) => c.id !== cid)
+  const pid = duo ? (partnerId && partnerId !== cid ? partnerId : partners[0]?.id ?? '') : ''
 
   async function save() {
     const iso = parseVN(date)
     if (!cid) return setErr('Chưa có học viên nào.')
+    if (duo && !pid) return setErr('Cần ít nhất 2 học viên để xếp buổi tập đôi.')
     if (!iso) return setErr('Ngày chưa đúng, ví dụ 11/12/2026.')
     if (!/^\d{1,2}:\d{2}$/.test(time)) return setErr('Giờ chưa đúng, ví dụ 06:00.')
     setBusy(true)
-    await addAppointment(uid, { clientId: cid, planId, date: iso, time: time.padStart(5, '0'), repeat: [...repeat].sort() })
+    await addAppointment(uid, { clientId: cid, planId, date: iso, time: time.padStart(5, '0'), repeat: [...repeat].sort(), partnerId: pid || null })
     setBusy(false)
     onSaved()
   }
@@ -195,6 +204,26 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
           ))}
         </select>
       </label>
+      <div className="grid grid-cols-2 gap-2">
+        <Chip on={!duo} onClick={() => setDuo(false)}>
+          Tập 1 kèm 1
+        </Chip>
+        <Chip on={duo} onClick={() => setDuo(true)}>
+          Tập đôi (2 người)
+        </Chip>
+      </div>
+      {duo && (
+        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
+          Người tập cùng
+          <select value={pid} onChange={(e) => setPartnerId(e.target.value)} className="h-12 rounded-xl border border-line bg-field px-3 text-[15px] text-ink">
+            {partners.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2.5">
         <Field label="Ngày" value={date} onChange={(e) => setDate(e.target.value)} placeholder="dd/mm/yyyy" inputClass="bg-field" />
         <Field label="Giờ" type="time" value={time} onChange={(e) => setTime(e.target.value)} inputClass="bg-field" />

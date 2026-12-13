@@ -119,6 +119,9 @@ export async function deleteClient(uid: string, id: string) {
   const batch = writeBatch(db)
   const appts = await getDocs(query(col(p.appts(uid)), where('clientId', '==', id)))
   appts.forEach((d) => batch.delete(d.ref))
+  // Buổi tập đôi mà học viên này là người tập cùng: giữ lịch cho người còn lại
+  const duo = await getDocs(query(col(p.appts(uid)), where('partnerId', '==', id)))
+  duo.forEach((d) => batch.update(d.ref, { partnerId: null }))
   batch.delete(ref(p.client(uid, id)))
   await batch.commit()
 }
