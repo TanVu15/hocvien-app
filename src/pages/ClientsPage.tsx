@@ -7,7 +7,7 @@ import { fmtDay, fmtShort, pkgStatus, today } from '../lib/dates'
 import { nextFor, nextLabel } from '../lib/schedule'
 import { Avatar, Bar, BigTitle, Empty, Pill, Screen, Spinner, cx, toneOf } from '../components/ui'
 import type { Client } from '../lib/types'
-import { importFromPtsp } from '../lib/importPtsp'
+import { importFromPtsp, importTrainingFromPtsp } from '../lib/importPtsp'
 
 type Filter = 'all' | 'active' | 'soon' | 'pause'
 
@@ -39,17 +39,20 @@ export default function ClientsPage() {
   const [importMsg, setImportMsg] = useState<string | null>(null)
 
   async function runImport() {
-    if (!window.confirm('Chép học viên từ app PTSp cũ sang đây? Dữ liệu bên PTSp giữ nguyên, học viên đã có ở đây sẽ được bỏ qua.')) return
+    if (!window.confirm('Chép học viên, giáo án và lịch sử buổi tập từ app PTSp cũ sang đây? Dữ liệu bên PTSp giữ nguyên, phần đã có ở đây sẽ được bỏ qua.')) return
     setImporting(true)
     setImportMsg(null)
     try {
       const r = await importFromPtsp(uid)
+      const t = await importTrainingFromPtsp(uid)
       setImportMsg(
-        r.found === 0
+        (r.found === 0
           ? 'Tài khoản này không có học viên nào bên PTSp.'
           : `Đã chép ${r.copied.length} học viên` +
-              (r.skipped.length ? `, bỏ qua ${r.skipped.length} người đã có sẵn` : '') +
-              (r.copied.length ? `: ${r.copied.join(', ')}` : '.'),
+            (r.skipped.length ? `, bỏ qua ${r.skipped.length} người đã có sẵn` : '') +
+            (r.copied.length ? `: ${r.copied.join(', ')}.` : '.')) +
+          ` Giáo án: chép ${t.plans}${t.skippedPlans ? `, bỏ qua ${t.skippedPlans} đã có` : ''}.` +
+          ` Buổi tập cũ: chép ${t.workouts}${t.skippedWorkouts ? `, bỏ qua ${t.skippedWorkouts} đã có` : ''}.`,
       )
     } catch (e) {
       setImportMsg(`Không chép được: ${e instanceof Error ? e.message : String(e)}`)

@@ -181,7 +181,7 @@ function WorkoutCard({ w, onDelete }: { w: Workout; onDelete: () => void }) {
           {w.partnerName ? <span className="text-sm font-semibold text-lime"> · tập đôi với {w.partnerName}</span> : null}
         </span>
         <span className="text-xs text-mute">
-          {t(w.startedAt)} – {t(w.endedAt)}
+          {w.endedAt > w.startedAt ? `${t(w.startedAt)} – ${t(w.endedAt)}` : 'Không ghi giờ'}
         </span>
       </div>
       <div className="flex flex-col gap-1.5 text-sm">

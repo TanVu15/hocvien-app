@@ -241,7 +241,7 @@ export default function ProfilePage() {
                       {fmtDay(w.date)} · {w.planName || 'Buổi tự do'}
                     </span>
                     <span className="text-xs text-mute">
-                      {w.exercises.length} bài · {sets} set · {mins} phút
+                      {w.exercises.length} bài · {sets} set{mins > 0 ? ` · ${mins} phút` : ''}
                     </span>
                   </div>
                   {kg && <span className="text-xs text-mute">{vn(kg.kg)} kg</span>}
