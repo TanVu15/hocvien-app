@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { useUid } from '../lib/auth'
-import { endPauseEarly, pausePackage, renewPackage, useClient, useEvents } from '../lib/db'
-import { addDays, fmt, parseVN, pkgStatus, renewEnd, today } from '../lib/dates'
+import { editPackageDates, endPauseEarly, pausePackage, renewPackage, useClient, useEvents } from '../lib/db'
+import { addDays, diffDays, fmt, parseVN, pkgStatus, renewEnd, today } from '../lib/dates'
 import { Area, Button, Card, Chip, Field, Label, Screen, Spinner, TopBar, cx } from '../components/ui'
 import type { PkgEvent } from '../lib/types'
+
+type Tab = 'renew' | 'pause' | 'edit'
 
 const RENEW = [30, 60, 90, 180]
 const PAUSE = [7, 14, 30]
@@ -18,7 +20,11 @@ export default function PackagePage() {
   const { data: c, loading } = useClient(uid, id)
   const { data: events } = useEvents(uid, id)
 
-  const [tab, setTab] = useState<'renew' | 'pause'>(params.get('tab') === 'pause' ? 'pause' : 'renew')
+  const initialTab = params.get('tab')
+  const [tab, setTab] = useState<Tab>(initialTab === 'pause' || initialTab === 'edit' ? initialTab : 'renew')
+  const [editStart, setEditStart] = useState<string | null>(null)
+  const [editEnd, setEditEnd] = useState<string | null>(null)
+  const [editNote, setEditNote] = useState('')
   const [renew, setRenew] = useState<number | null>(30)
   const [renewCustom, setRenewCustom] = useState('')
   const [amount, setAmount] = useState('')
@@ -73,6 +79,33 @@ export default function PackagePage() {
     setMsg('Đã kết thúc bảo lưu, trả lại số ngày chưa dùng.')
   }
 
+  // Ô sửa ngày: mặc định là ngày đang lưu, chưa gõ gì thì vẫn bám theo gói.
+  const startText = editStart ?? (c.pkg ? fmt(c.pkg.start) : fmt(today()))
+  const endText = editEnd ?? (c.pkg ? fmt(c.pkg.end) : '')
+  const startISO = parseVN(startText)
+  const endISO = parseVN(endText)
+  const editDays = startISO && endISO ? diffDays(startISO, endISO) : null
+  const editValid = editDays !== null && editDays > 0
+  const editChanged = !c.pkg || startISO !== c.pkg.start || endISO !== c.pkg.end
+
+  function shiftEnd(n: number) {
+    const base = endISO ?? startISO ?? today()
+    setEditEnd(fmt(addDays(base, n)))
+  }
+
+  async function doEdit() {
+    if (!c || !startISO || !endISO) return setMsg('Ngày chưa đúng, ví dụ 13/12/2026.')
+    if (endISO <= startISO) return setMsg('Ngày kết thúc phải sau ngày bắt đầu.')
+    setBusy(true)
+    setMsg('')
+    await editPackageDates(uid, c, startISO, endISO, editNote.trim())
+    setBusy(false)
+    setEditStart(null)
+    setEditEnd(null)
+    setEditNote('')
+    setMsg('Đã lưu ngày mới của gói.')
+  }
+
   const pausedNowOrLater = c.pause && c.pause.to >= today()
 
   return (
@@ -85,22 +118,52 @@ export default function PackagePage() {
           <Info label="Hết hạn" value={c.pkg ? fmt(c.pkg.end).slice(0, 6) + fmt(c.pkg.end).slice(8) : '—'} />
         </Card>
 
-        <div role="tablist" className="grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1">
-          {(['renew', 'pause'] as const).map((t) => (
+        <div role="tablist" className="grid grid-cols-3 gap-1 rounded-[14px] bg-card p-1">
+          {(['renew', 'pause', 'edit'] as const).map((t) => (
             <button
               key={t}
               type="button"
               role="tab"
               aria-selected={tab === t}
-              onClick={() => setTab(t)}
+              onClick={() => {
+                setTab(t)
+                setMsg('')
+              }}
               className={cx('h-10 rounded-[10px] text-sm font-bold', tab === t ? 'bg-ink text-bg' : 'text-mute')}
             >
-              {t === 'renew' ? (c.pkg ? 'Gia hạn' : 'Mua gói') : 'Bảo lưu'}
+              {t === 'renew' ? (c.pkg ? 'Gia hạn' : 'Mua gói') : t === 'pause' ? 'Bảo lưu' : 'Sửa ngày'}
             </button>
           ))}
         </div>
 
-        {tab === 'renew' ? (
+        {tab === 'edit' ? (
+          <div className="flex flex-col gap-3.5">
+            <span className="text-[13px] text-soft">Sửa thẳng ngày bắt đầu và ngày hết hạn của gói hiện tại.</span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Ngày bắt đầu" value={startText} onChange={(e) => setEditStart(e.target.value)} placeholder="dd/mm/yyyy" />
+              <Field label="Ngày hết hạn" value={endText} onChange={(e) => setEditEnd(e.target.value)} placeholder="dd/mm/yyyy" />
+            </div>
+            <span className="text-[13px] text-soft">Dời ngày hết hạn</span>
+            <div className="grid grid-cols-4 gap-2">
+              {[-7, -1, 1, 7].map((n) => (
+                <Chip key={n} on={false} onClick={() => shiftEnd(n)}>
+                  {n > 0 ? `+${n}` : n} ngày
+                </Chip>
+              ))}
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-dashed border-line2 bg-bg px-3.5 py-3 text-sm">
+              <span className="text-soft">Độ dài gói</span>
+              <span className={cx('font-semibold', !editValid && 'text-warn')}>
+                {editDays === null ? 'Ngày chưa đúng' : editValid ? `${editDays} ngày` : 'Hết hạn phải sau ngày bắt đầu'}
+              </span>
+            </div>
+            <Area label="Ghi chú (không bắt buộc)" value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Ví dụ: tặng thêm 5 ngày, nhập sai ngày" />
+            <Preview tone="lime" note="Ngày hết hạn sau khi sửa" before={c.pkg?.end ?? null} after={editValid ? endISO : null} />
+            <Button onClick={doEdit} disabled={busy || !editValid || !editChanged}>
+              Lưu ngày mới
+            </Button>
+          </div>
+        ) : tab === 'renew' ? (
           <div className="flex flex-col gap-3.5">
             <span className="text-[13px] text-soft">Thêm bao nhiêu ngày?</span>
             <div className="grid grid-cols-4 gap-2">
@@ -176,7 +239,7 @@ export default function PackagePage() {
             </Button>
           </div>
         )}
-        {msg && <p className="text-sm text-warn">{msg}</p>}
+        {msg && <p className={cx('text-sm', msg.startsWith('Đã') ? 'text-lime' : 'text-warn')}>{msg}</p>}
 
         <div className="mt-1 flex flex-col">
           <Label className="pb-1">Lịch sử gói</Label>
@@ -214,7 +277,9 @@ function Preview({ tone, note, before, after }: { tone: 'lime' | 'pause'; note: 
 
 function EventRow({ e }: { e: PkgEvent }) {
   const title =
-    e.type === 'start'
+    e.type === 'edit'
+      ? `Sửa ngày gói (${e.days} ngày)`
+      : e.type === 'start'
       ? `Đăng ký gói ${e.days} ngày`
       : e.type === 'renew'
         ? `Gia hạn thêm ${e.days} ngày`
@@ -229,7 +294,7 @@ function EventRow({ e }: { e: PkgEvent }) {
         <span className="text-sm font-semibold">{title}</span>
         <span className="text-xs text-mute">
           {fmt(e.at)}
-          {e.from && e.to ? ` · nghỉ ${fmt(e.from)} → ${fmt(e.to)}` : ''} · hạn mới {fmt(e.endAfter)}
+          {e.from && e.to ? ` · ${e.type === 'edit' ? '' : 'nghỉ '}${fmt(e.from)} → ${fmt(e.to)}` : ''} · hạn mới {fmt(e.endAfter)}
           {e.amount ? ` · ${e.amount}` : ''}
           {e.note ? ` · ${e.note}` : ''}
         </span>

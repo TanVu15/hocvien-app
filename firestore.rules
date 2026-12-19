@@ -1,11 +1,73 @@
 rules_version = '2';
 
-// App Học viên PT: mỗi tài khoản PT chỉ đọc/ghi được dữ liệu của chính mình,
-// nằm dưới hocvien/{uid}/… (học viên, gói tập, cân nặng, giáo án, lịch, buổi tập).
+// Project PTSP dùng chung cho HAI app. File này là bản rules DUY NHẤT của project:
+// từ giờ chỉ deploy rules từ repo hocvien-app (deploy từ repo PTSp sẽ ghi đè mất
+// phần của app mới).
+//
+// 1) App Học viên PT (ưu tiên): mỗi tài khoản chỉ đọc/ghi dữ liệu của chính mình
+//    dưới hocvien/{uid}/… Không đụng gì tới collection của PTSp.
+// 2) App PTSp cũ: giữ nguyên luật cũ bên dưới để dữ liệu và app cũ vẫn dùng được.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ===== App Học viên PT =====
     match /hocvien/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // ===== App PTSp (giữ nguyên) =====
+    function isPT() {
+      return request.auth != null
+        && request.auth.uid in [
+          'BCLosipp0EWQr37l72y4hjVuhp22', // PT gốc
+          'dKXXOmsTKFSwUaZ0VYAmeSnnWcw2'  // bạn
+        ];
+    }
+
+    function ownsExisting() {
+      return isPT() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function createsOwn() {
+      return isPT() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    // Không cho đổi chủ sở hữu khi sửa.
+    function keepsOwner() {
+      return request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /clients/{clientId} {
+      allow read, delete: if ownsExisting();
+      allow create: if createsOwn();
+      allow update: if ownsExisting() && keepsOwner();
+
+      // assessments / programs / logs — theo chủ của học viên.
+      match /{sub=**} {
+        allow read, write: if isPT()
+          && get(/databases/$(database)/documents/clients/$(clientId)).data.ownerId
+             == request.auth.uid;
+      }
+    }
+
+    match /appointments/{id} {
+      allow read, delete: if ownsExisting();
+      allow create: if createsOwn();
+      allow update: if ownsExisting() && keepsOwner();
+    }
+
+    // Hẹn giờ nghỉ chờ gửi thông báo đẩy — chỉ Cloud Functions (admin) đọc/ghi.
+    match /restTimers/{id} {
+      allow read, write: if false;
+    }
+
+    // Dùng chung.
+    match /exercises/{id} {
+      allow read, write: if isPT();
+    }
+    match /{kind}/{id} {
+      allow read, write: if isPT()
+        && kind in ['techniques', 'commonMistakes', 'exerciseRankings',
+                    'injuryPrevention', 'nutrition'];
     }
   }
 }

@@ -14,6 +14,7 @@ App điện thoại cho PT quản lý học viên, code theo bản thiết kế 
 | Giáo án | `/giao-an`, `/giao-an/:id` | Soạn sẵn các buổi (bài, set, rep, kg gợi ý), **Đổi bài** với gợi ý bài thay thế, đổi thứ tự, nhân bản, có 4 giáo án mẫu |
 | Buổi tập | `/buoi-tap`, `/hoc-vien/:id/tap` | Bài đổ sẵn từ giáo án; đổi / bỏ / thêm bài ngay lúc tập; tích ✓ set tự điền tạ theo giáo án và **tự chạy đồng hồ nghỉ** (60s–3 phút, ±15s, rung + kêu khi hết giờ); lưu nháp liên tục; tuỳ chọn ghi các bài đã đổi ngược vào giáo án |
 | Cân nặng | `/hoc-vien/:id/can-nang` | Ghi theo ngày, biểu đồ, nhật ký tăng/giảm |
+| Dinh dưỡng | `/dinh-duong` | Lấy từ PTSp: **Chỉ tiêu** (calo/đạm/béo/carb theo cân nặng mới nhất, chiều cao, tuổi, giới, số buổi/tuần), **Thực đơn** theo mục tiêu × ngân sách (đổi món, chỉnh khẩu phần, lưu theo học viên), **Thực phẩm** (macro, so giá đạm chợ Việt), **Bổ sung**; xuất ảnh gửi học viên |
 | Lịch sử | `/hoc-vien/:id/lich-su` | Lịch tháng đánh dấu ngày tập, lọc buổi tập / cân nặng / gói tập, xem chi tiết từng set |
 
 ## Chạy thử
@@ -26,15 +27,18 @@ npm run dev                   # http://localhost:5180
 
 ## Cài Firebase
 
-1. Tạo project mới tại Firebase Console, thêm Web app, chép config vào `.env.local`.
-2. Bật **Authentication → Email/Password**, tạo tài khoản cho PT.
-3. Bật **Firestore Database** (vùng `asia-southeast1` cho gần).
-4. Deploy rules và web:
+App chạy chung project Firebase **PTSP** (`ptsp-d8402`) với app PTSp cũ, web riêng ở site Hosting `hocvien-pt`.
+
+1. Chép config Web app của project PTSP vào `.env.local` (Firebase Console → Project settings → Your apps).
+2. Authentication → Email/Password đã bật sẵn từ PTSp; dùng luôn tài khoản PT cũ.
+3. Deploy:
    ```bash
-   npm run build
-   firebase use --add          # chọn project vừa tạo
-   firebase deploy --only firestore:rules,hosting
+   npm install
+   npx firebase login
+   npm run deploy            # build + firestore:rules + hosting:hocvien
    ```
+
+`firestore.rules` ở repo này là bản rules **duy nhất** của project: gồm luật app mới (`hocvien/{uid}/…`) và giữ nguyên luật PTSp. Đừng deploy rules từ repo PTSp nữa, sẽ ghi đè mất phần app mới.
 
 ## Chuyển học viên từ PTSp sang
 
@@ -53,6 +57,7 @@ Script chỉ **đọc** PTSp, không sửa gì bên đó. Lấy: tên, SĐT, m�
 ```
 hocvien/{uid}/
   clients/{id}               học viên + gói hiện tại (pkg) + bảo lưu gần nhất (pause)
+                             + giới tính, chiều cao, nutritionPrefs (món quen, món đổi, khẩu phần)
     events/{id}              lịch sử gói: đăng ký, gia hạn, bảo lưu
     weights/{YYYY-MM-DD}     cân nặng, mỗi ngày một số
   plans/{id}                 giáo án: tên + danh sách bài
@@ -64,4 +69,6 @@ Firestore bật cache offline: phòng gym sóng yếu vẫn ghi được, có m�
 
 ## Stack
 
-React 19 · TypeScript · Vite 7 · Tailwind CSS v4 · Firebase (Auth + Firestore) · React Router 7 · lucide-react
+React 19 · TypeScript · Vite 7 · Tailwind CSS v4 · Firebase (Auth + Firestore) · React Router 7 · lucide-react · zustand (trang Dinh dưỡng)
+
+Code Dinh dưỡng chép từ PTSp nằm trong `src/nutrition/`, import bằng `@/…` như bản gốc; `src/nutrition/store/` là lớp nối sang dữ liệu `hocvien/{uid}/…`.

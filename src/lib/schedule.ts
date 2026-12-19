@@ -11,9 +11,18 @@ export function onDay(appts: Appointment[], date: ISODate): Appointment[] {
   return appts.filter((a) => occursOn(a, date)).sort((x, y) => x.time.localeCompare(y.time))
 }
 
+/** Lịch có học viên này không (kể cả là người tập đôi) */
+export const hasClient = (a: Appointment, clientId: string) => a.clientId === clientId || a.partnerId === clientId
+
+/** Người tập cùng của học viên này trong buổi tập đôi (không phải đôi thì null) */
+export function partnerIn(a: Appointment, clientId: string): string | null {
+  if (!a.partnerId) return null
+  return a.clientId === clientId ? a.partnerId : a.partnerId === clientId ? a.clientId : null
+}
+
 /** Buổi gần nhất từ hôm nay (kể cả hôm nay) của một học viên */
 export function nextFor(appts: Appointment[], clientId: string, horizon = 14): { date: ISODate; appt: Appointment } | null {
-  const mine = appts.filter((a) => a.clientId === clientId)
+  const mine = appts.filter((a) => hasClient(a, clientId))
   if (!mine.length) return null
   const t = today()
   for (let i = 0; i <= horizon; i++) {

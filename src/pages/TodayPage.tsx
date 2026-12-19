@@ -5,7 +5,7 @@ import { useAppointments, useClients, usePlans, useWorkouts } from '../lib/db'
 import { fmtDay, today } from '../lib/dates'
 import { onDay } from '../lib/schedule'
 import { Avatar, BigTitle, Empty, Label, Screen } from '../components/ui'
-import { hasDraft } from './WorkoutPage'
+import { draftPartner, hasDraft } from './WorkoutPage'
 
 export default function TodayPage() {
   const uid = useUid()
@@ -16,7 +16,12 @@ export default function TodayPage() {
   const t = today()
   const items = onDay(appts, t)
   const done = new Set(workouts.filter((w) => w.date === t).map((w) => w.clientId))
-  const drafts = clients.filter((c) => hasDraft(c.id))
+  const nameOf = (id: string) => clients.find((x) => x.id === id)?.name ?? 'Học viên đã xoá'
+  // Buổi tập đôi dở: hiện một dòng cho cả 2 người
+  const drafts = clients
+    .filter((c) => hasDraft(c.id))
+    .map((c) => ({ c, partner: draftPartner(c.id) }))
+    .filter(({ c, partner }, i, all) => !partner || !all.slice(0, i).some((x) => x.c.id === partner || x.partner === c.id))
   const sorted = [...clients].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
 
   return (
@@ -26,10 +31,14 @@ export default function TodayPage() {
         {drafts.length > 0 && (
           <>
             <Label>Đang tập dở</Label>
-            {drafts.map((c) => (
-              <Link key={c.id} to={`/hoc-vien/${c.id}/tap`} className="flex items-center gap-3 rounded-[18px] border border-lime-line bg-lime-tint p-3.5">
+            {drafts.map(({ c, partner }) => (
+              <Link
+                key={c.id}
+                to={`/hoc-vien/${c.id}/tap${partner ? `?with=${partner}` : ''}`}
+                className="flex items-center gap-3 rounded-[18px] border border-lime-line bg-lime-tint p-3.5"
+              >
                 <Avatar name={c.name} />
-                <span className="flex-1 font-bold">{c.name}</span>
+                <span className="flex-1 font-bold">{partner ? `${c.name} & ${nameOf(partner)}` : c.name}</span>
                 <span className="text-sm font-bold text-lime">Tiếp tục</span>
               </Link>
             ))}
@@ -41,7 +50,7 @@ export default function TodayPage() {
         {items.map((a) => {
           const c = clients.find((x) => x.id === a.clientId)
           const plan = plans.find((p) => p.id === a.planId)
-          const isDone = done.has(a.clientId)
+          const isDone = done.has(a.clientId) || (a.partnerId ? done.has(a.partnerId) : false)
           return (
             <Link
               key={a.id}
@@ -50,8 +59,12 @@ export default function TodayPage() {
             >
               <span className="w-12 text-sm font-bold">{a.time}</span>
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-bold">{c?.name ?? 'Học viên đã xoá'}</span>
+                <span className="truncate font-bold">
+                  {c?.name ?? 'Học viên đã xoá'}
+                  {a.partnerId ? ` & ${nameOf(a.partnerId)}` : ''}
+                </span>
                 <span className="truncate text-[13px] text-mute">
+                  {a.partnerId ? 'Tập đôi · ' : ''}
                   {plan ? `Giáo án: ${plan.name}` : 'Buổi tự do'}
                   {isDone ? ' · đã xong' : ''}
                 </span>

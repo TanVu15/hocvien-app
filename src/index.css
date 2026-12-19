@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './nutrition/nutrition.css';
 
 /* Bảng màu theo bản thiết kế: nền tối, nhấn xanh chanh */
 @theme {
@@ -51,6 +52,24 @@ textarea,
 select,
 button {
   font: inherit;
+}
+
+/*
+ * iPhone tự phóng to trang khi chạm vào ô nhập có chữ < 16px và giữ nguyên
+ * mức zoom sau khi bàn phím đóng. Trên màn cảm ứng ép ô nhập ≥ 16px (để ngoài
+ * @layer nên thắng các utility text-[15px]…).
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/* Chặn nội dung lỡ rộng hơn màn hình kéo cả trang lệch ngang / thu nhỏ. */
+#root {
+  overflow-x: clip;
 }
 
 input::placeholder,

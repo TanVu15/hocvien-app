@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LogOut, Plus, Search } from 'lucide-react'
+import { DownloadCloud, LogOut, Plus, Search } from 'lucide-react'
 import { useUid, logout } from '../lib/auth'
 import { useAppointments, useClients } from '../lib/db'
 import { fmtDay, fmtShort, pkgStatus, today } from '../lib/dates'
 import { nextFor, nextLabel } from '../lib/schedule'
 import { Avatar, Bar, BigTitle, Empty, Pill, Screen, Spinner, cx, toneOf } from '../components/ui'
 import type { Client } from '../lib/types'
+import { importFromPtsp, importTrainingFromPtsp } from '../lib/importPtsp'
 
 type Filter = 'all' | 'active' | 'soon' | 'pause'
 
@@ -34,6 +35,31 @@ export default function ClientsPage() {
   const { data: appts } = useAppointments(uid)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [importing, setImporting] = useState(false)
+  const [importMsg, setImportMsg] = useState<string | null>(null)
+
+  async function runImport() {
+    if (!window.confirm('Chép học viên, giáo án và lịch sử buổi tập từ app PTSp cũ sang đây? Dữ liệu bên PTSp giữ nguyên, phần đã có ở đây sẽ được bỏ qua.')) return
+    setImporting(true)
+    setImportMsg(null)
+    try {
+      const r = await importFromPtsp(uid)
+      const t = await importTrainingFromPtsp(uid)
+      setImportMsg(
+        (r.found === 0
+          ? 'Tài khoản này không có học viên nào bên PTSp.'
+          : `Đã chép ${r.copied.length} học viên` +
+            (r.skipped.length ? `, bỏ qua ${r.skipped.length} người đã có sẵn` : '') +
+            (r.copied.length ? `: ${r.copied.join(', ')}.` : '.')) +
+          ` Giáo án: chép ${t.plans}${t.skippedPlans ? `, bỏ qua ${t.skippedPlans} đã có` : ''}.` +
+          ` Buổi tập cũ: chép ${t.workouts}${t.skippedWorkouts ? `, bỏ qua ${t.skippedWorkouts} đã có` : ''}.`,
+      )
+    } catch (e) {
+      setImportMsg(`Không chép được: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setImporting(false)
+    }
+  }
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -70,6 +96,16 @@ export default function ClientsPage() {
         title="Học viên"
         right={
           <div className="flex gap-2">
+            <button
+              type="button"
+              aria-label="Chép học viên từ PTSp"
+              title="Chép học viên từ PTSp"
+              disabled={importing}
+              onClick={runImport}
+              className={cx('flex size-12 items-center justify-center rounded-2xl text-mute hover:bg-card', importing && 'animate-pulse')}
+            >
+              <DownloadCloud size={20} />
+            </button>
             <button type="button" aria-label="Đăng xuất" onClick={() => logout()} className="flex size-12 items-center justify-center rounded-2xl text-mute hover:bg-card">
               <LogOut size={20} />
             </button>
@@ -81,9 +117,14 @@ export default function ClientsPage() {
       />
 
       <div className="flex flex-col gap-4 px-5 pt-4">
+        {importMsg && (
+          <button type="button" onClick={() => setImportMsg(null)} className="rounded-[14px] border border-line bg-card px-3.5 py-3 text-left text-[13px] text-soft">
+            {importMsg}
+          </button>
+        )}
         <div className="grid grid-cols-3 gap-2">
           <Stat n={counts.active} label="Đang tập" />
-          <Stat n={counts.soon} label="Sắp hết gói" tone="text-warn" />
+          <Stat n={counts.soon} label="Sắp / đã hết gói" tone="text-warn" />
           <Stat n={counts.pause} label="Bảo lưu" tone="text-pause" />
         </div>
 
@@ -113,9 +154,14 @@ export default function ClientsPage() {
         ) : clients.length === 0 ? (
           <Empty
             action={
-              <Link to="/hoc-vien/moi" className="rounded-xl bg-lime px-4 py-3 text-sm font-bold text-bg">
-                Thêm học viên đầu tiên
-              </Link>
+              <div className="flex flex-col items-center gap-2">
+                <Link to="/hoc-vien/moi" className="rounded-xl bg-lime px-4 py-3 text-sm font-bold text-bg">
+                  Thêm học viên đầu tiên
+                </Link>
+                <button type="button" disabled={importing} onClick={runImport} className="rounded-xl border border-line px-4 py-3 text-sm font-bold text-ink">
+                  {importing ? 'Đang chép…' : 'Chép học viên từ app PTSp cũ'}
+                </button>
+              </div>
             }
           >
             Chưa có học viên nào.

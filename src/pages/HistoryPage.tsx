@@ -148,7 +148,7 @@ export default function HistoryPage() {
                 <CreditCard size={20} className={e.type === 'pause' ? 'text-pause' : 'text-lime'} />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm font-bold">
-                    {e.type === 'start' ? `Đăng ký gói ${e.days} ngày` : e.type === 'renew' ? `Gia hạn ${e.days} ngày` : e.days < 0 ? 'Kết thúc bảo lưu sớm' : `Bảo lưu ${e.days} ngày`}
+                    {e.type === 'edit' ? `Sửa ngày gói (${e.days} ngày)` : e.type === 'start' ? `Đăng ký gói ${e.days} ngày` : e.type === 'renew' ? `Gia hạn ${e.days} ngày` : e.days < 0 ? 'Kết thúc bảo lưu sớm' : `Bảo lưu ${e.days} ngày`}
                   </span>
                   <span className="text-xs text-mute">Hiệu lực đến {fmt(e.endAfter)}</span>
                 </div>
@@ -176,9 +176,12 @@ function WorkoutCard({ w, onDelete }: { w: Workout; onDelete: () => void }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-2xl bg-card p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-base font-bold">{w.planName || 'Buổi tự do'}</span>
+        <span className="text-base font-bold">
+          {w.planName || 'Buổi tự do'}
+          {w.partnerName ? <span className="text-sm font-semibold text-lime"> · tập đôi với {w.partnerName}</span> : null}
+        </span>
         <span className="text-xs text-mute">
-          {t(w.startedAt)} – {t(w.endedAt)}
+          {w.endedAt > w.startedAt ? `${t(w.startedAt)} – ${t(w.endedAt)}` : 'Không ghi giờ'}
         </span>
       </div>
       <div className="flex flex-col gap-1.5 text-sm">

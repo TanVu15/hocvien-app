@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import { clock } from '../lib/dates'
+import { buzz, playAlarm, playTick, primeAlarm } from '../lib/restAlarm'
 import { cx } from './ui'
 
 export interface RestTimerHandle {
@@ -9,26 +10,6 @@ export interface RestTimerHandle {
 
 const PRESETS = [60, 90, 120, 180]
 const KEY = 'hv-rest-seconds'
-
-function beep() {
-  try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const ctx = new Ctx()
-    ;[0, 0.25, 0.5].forEach((t) => {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.frequency.value = 880
-      g.gain.setValueAtTime(0.25, ctx.currentTime + t)
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.18)
-      o.connect(g).connect(ctx.destination)
-      o.start(ctx.currentTime + t)
-      o.stop(ctx.currentTime + t + 0.2)
-    })
-  } catch {
-    /* trình duyệt không cho phát âm thanh */
-  }
-  navigator.vibrate?.([300, 120, 300])
-}
 
 /**
  * Đồng hồ nghỉ đếm ngược. Tính theo mốc thời gian kết thúc nên khoá màn hình
@@ -40,17 +21,24 @@ export default function RestTimer({ ref }: { ref?: Ref<RestTimerHandle> }) {
   const [left, setLeft] = useState(total)
   const [finished, setFinished] = useState(false)
   const fired = useRef(false)
+  const lastTick = useRef(-1)
 
   useEffect(() => {
     if (endAt === null) return
     const tick = () => {
       const l = Math.max(0, Math.ceil((endAt - Date.now()) / 1000))
       setLeft(l)
+      // Tích nhẹ 3 giây cuối
+      if (l > 0 && l <= 3 && lastTick.current !== l) {
+        lastTick.current = l
+        playTick()
+      }
       if (l === 0 && !fired.current) {
         fired.current = true
         setEndAt(null)
         setFinished(true)
-        beep()
+        playAlarm()
+        buzz(3)
       }
     }
     tick()
@@ -60,8 +48,30 @@ export default function RestTimer({ ref }: { ref?: Ref<RestTimerHandle> }) {
 
   const running = endAt !== null
 
+  // Giữ màn hình sáng khi đang nghỉ: màn tắt thì trình duyệt ngừng chạy, không
+  // kêu/rung được lúc hết giờ.
+  useEffect(() => {
+    if (!running || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null
+    let alive = true
+    navigator.wakeLock
+      .request('screen')
+      .then((l) => {
+        if (alive) lock = l
+        else void l.release()
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      void lock?.release()
+    }
+  }, [running])
+
   function start(sec = total) {
+    // Gọi trong thao tác chạm (tích set / bấm chạy) để iPhone cho phát tiếng lúc hết giờ.
+    primeAlarm()
     fired.current = false
+    lastTick.current = -1
     setFinished(false)
     setLeft(sec)
     setEndAt(Date.now() + sec * 1000)

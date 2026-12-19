@@ -28,9 +28,15 @@ export interface Client {
   /** Lần bảo lưu gần nhất (đang hoặc sắp diễn ra) */
   pause: Pause | null
   createdAt: number
+  /** Giới tính — để tính chỉ tiêu dinh dưỡng (BMR). */
+  gender?: 'male' | 'female'
+  /** Chiều cao (cm) — để tính chỉ tiêu dinh dưỡng khi chưa đo %mỡ. */
+  heightCm?: number | null
+  /** Lựa chọn ở trang Dinh dưỡng: món quen, món đã đổi, khẩu phần chỉnh tay. */
+  nutritionPrefs?: import('../nutrition/types').NutritionPrefs
 }
 
-export type PkgEventType = 'start' | 'renew' | 'pause'
+export type PkgEventType = 'start' | 'renew' | 'pause' | 'edit'
 
 export interface PkgEvent {
   id: string
@@ -62,6 +68,8 @@ export interface PlanItem {
 
 export interface Plan {
   id: string
+  /** Học viên sở hữu giáo án; trống = giáo án mẫu dùng chung để nhân bản */
+  clientId?: string | null
   name: string
   items: PlanItem[]
   updatedAt: number
@@ -78,6 +86,8 @@ export interface Appointment {
   repeat: number[]
   /** Những ngày đã huỷ của lịch lặp */
   skip?: ISODate[]
+  /** PT nhóm 2 người (tập đôi): học viên thứ hai của buổi */
+  partnerId?: string | null
 }
 
 export interface WorkoutSet {
@@ -102,4 +112,7 @@ export interface Workout {
   planName: string
   exercises: WorkoutExercise[]
   note: string
+  /** Buổi tập đôi: người tập cùng */
+  partnerId?: string | null
+  partnerName?: string
 }

@@ -119,6 +119,9 @@ export async function deleteClient(uid: string, id: string) {
   const batch = writeBatch(db)
   const appts = await getDocs(query(col(p.appts(uid)), where('clientId', '==', id)))
   appts.forEach((d) => batch.delete(d.ref))
+  // Buổi tập đôi mà học viên này là người tập cùng: giữ lịch cho người còn lại
+  const duo = await getDocs(query(col(p.appts(uid)), where('partnerId', '==', id)))
+  duo.forEach((d) => batch.update(d.ref, { partnerId: null }))
   batch.delete(ref(p.client(uid, id)))
   await batch.commit()
 }
@@ -156,6 +159,24 @@ export async function pausePackage(uid: string, c: Client, from: ISODate, days: 
     from,
     to,
     note: reason,
+    createdAt: Date.now(),
+  } satisfies Omit<PkgEvent, 'id'>)
+}
+
+/** Sửa tay ngày bắt đầu / kết thúc của gói (nhập sai, tặng thêm ngày, đổi lịch…) */
+export async function editPackageDates(uid: string, c: Client, start: ISODate, end: ISODate, note: string) {
+  const days = diffDays(start, end)
+  const pkg = c.pkg ? { ...c.pkg, start, end, days } : { days, start, end, price: '' }
+  await updateDoc(ref(p.client(uid, c.id)), { pkg })
+  await addDoc(col(p.events(uid, c.id)), {
+    type: 'edit',
+    at: today(),
+    days,
+    endBefore: c.pkg?.end ?? null,
+    endAfter: end,
+    from: start,
+    to: end,
+    ...(note ? { note } : {}),
     createdAt: Date.now(),
   } satisfies Omit<PkgEvent, 'id'>)
 }
@@ -230,7 +251,14 @@ export async function saveWorkout(uid: string, w: Omit<Workout, 'id'>, saveBackT
         kg: top || e.plan?.kg || '',
       }
     })
-  await savePlan(uid, { id: saveBackToPlan.id, name: saveBackToPlan.name, items })
+  // Giáo án mẫu chung thì không sửa mẫu: tạo bản riêng cho học viên này.
+  if (!saveBackToPlan.clientId) {
+    const mine = await getDocs(query(col(p.plans(uid)), where('clientId', '==', w.clientId)))
+    const same = mine.docs.find((d) => (d.data() as Plan).name === saveBackToPlan.name)
+    await savePlan(uid, { id: same?.id, clientId: w.clientId, name: saveBackToPlan.name, items })
+    return
+  }
+  await savePlan(uid, { id: saveBackToPlan.id, clientId: saveBackToPlan.clientId, name: saveBackToPlan.name, items })
 }
 
 export const deleteWorkout = (uid: string, id: string) => deleteDoc(ref([...p.workouts(uid), id]))

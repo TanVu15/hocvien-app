@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useUid } from '../lib/auth'
 import { addAppointment, deleteAppointment, updateAppointment, useAppointments, useClients, usePlans, useWorkouts } from '../lib/db'
 import { addDays, DOW_LONG, DOW_SHORT, fmt, fmtShort, parseVN, pkgStatus, startOfWeek, today, weekday } from '../lib/dates'
 import { onDay, repeatLabel } from '../lib/schedule'
-import { BigTitle, Button, Empty, Field, Label, Screen, Sheet, cx } from '../components/ui'
+import { plansFor } from '../lib/plans'
+import PlanPicker from '../components/PlanPicker'
+import { BigTitle, Button, Chip, Empty, Field, Label, Screen, Sheet, cx } from '../components/ui'
 import type { Appointment } from '../lib/types'
 
 export default function SchedulePage() {
@@ -16,9 +18,13 @@ export default function SchedulePage() {
   const { data: plans } = usePlans(uid)
   const { data: workouts } = useWorkouts(uid)
 
+  const [params] = useSearchParams()
+  // Mở từ hồ sơ học viên (?hv=): mở luôn bảng lên lịch cho người đó
+  const fromClient = params.get('hv')
   const [day, setDay] = useState(today())
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(Boolean(fromClient))
   const [picked, setPicked] = useState<Appointment | null>(null)
+  const [choosing, setChoosing] = useState(false)
 
   const week = useMemo(() => {
     const s = startOfWeek(day)
@@ -28,6 +34,7 @@ export default function SchedulePage() {
   const items = onDay(appts, day)
   const doneKey = new Set(workouts.map((w) => `${w.clientId}|${w.date}`))
   const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? 'Học viên đã xoá'
+  const namesOf = (a: Appointment) => (a.partnerId ? `${nameOf(a.clientId)} & ${nameOf(a.partnerId)}` : nameOf(a.clientId))
   const planOf = (id: string | null) => (id ? plans.find((p) => p.id === id) : undefined)
   const [y, m] = day.split('-')
 
@@ -77,7 +84,7 @@ export default function SchedulePage() {
         {items.length === 0 && <Empty>Ngày này chưa có buổi tập.</Empty>}
         {items.map((a) => {
           const c = clients.find((x) => x.id === a.clientId)
-          const done = doneKey.has(`${a.clientId}|${day}`)
+          const done = doneKey.has(`${a.clientId}|${day}`) || (a.partnerId ? doneKey.has(`${a.partnerId}|${day}`) : false)
           const s = c ? pkgStatus(c, day) : null
           const warn = s && (s.kind === 'soon' || s.kind === 'expired')
           const plan = planOf(a.planId)
@@ -86,13 +93,19 @@ export default function SchedulePage() {
               <span className="w-12 pt-3.5 text-sm font-bold">{a.time}</span>
               <button
                 type="button"
-                onClick={() => setPicked(a)}
+                onClick={() => {
+                  setPicked(a)
+                  setChoosing(false)
+                }}
                 className={cx(
                   'flex flex-1 flex-col gap-0.5 rounded-[14px] border-t-[3px] px-3.5 py-3 text-left',
                   done ? 'border-dim bg-card' : day === today() ? 'border-lime bg-lime-tint' : warn ? 'border-warn bg-card' : 'border-line2 bg-card',
                 )}
               >
-                <span className={cx('text-[15px] font-bold', done && 'text-soft')}>{nameOf(a.clientId)}</span>
+                <span className={cx('text-[15px] font-bold', done && 'text-soft')}>
+                  {namesOf(a)}
+                  {a.partnerId && <span className="ml-1.5 rounded-full border border-lime-line px-1.5 py-0.5 text-[11px] font-bold text-lime">Tập đôi</span>}
+                </span>
                 <span className="text-[13px] text-mute">
                   {plan ? `Giáo án: ${plan.name}` : 'Chưa gắn giáo án'}
                   {done ? ' · đã xong' : ''}
@@ -110,10 +123,11 @@ export default function SchedulePage() {
         open={open}
         onClose={() => setOpen(false)}
         defaultDate={day}
+        defaultClient={fromClient}
         onSaved={() => setOpen(false)}
       />
 
-      <Sheet open={Boolean(picked)} onClose={() => setPicked(null)} title={picked ? nameOf(picked.clientId) : ''}>
+      <Sheet open={Boolean(picked)} onClose={() => setPicked(null)} title={picked ? namesOf(picked) : ''}>
         {picked && (
           <>
             <span className="text-sm text-soft">
@@ -121,6 +135,30 @@ export default function SchedulePage() {
               {picked.repeat.length ? ` · ${repeatLabel(picked)}` : ''}
             </span>
             <Button onClick={() => navigate(`/hoc-vien/${picked.clientId}/tap?appt=${picked.id}`)}>Bắt đầu buổi tập</Button>
+            <button
+              type="button"
+              aria-expanded={choosing}
+              onClick={() => setChoosing((v) => !v)}
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-line2 px-3.5 py-2 text-left text-sm"
+            >
+              <span className="min-w-0 truncate">
+                Giáo án: <b>{planOf(picked.planId)?.name ?? 'chưa gắn'}</b>
+              </span>
+              <span className="shrink-0 font-bold text-lime">{choosing ? 'Đóng' : 'Đổi'}</span>
+            </button>
+            {choosing && (
+              <PlanPicker
+                plans={plansFor(plans, picked.partnerId ? [picked.clientId, picked.partnerId] : [picked.clientId])}
+                value={picked.planId}
+                noneLabel="Không dùng giáo án"
+                onPick={(p) => {
+                  const planId = p?.id ?? null
+                  setPicked({ ...picked, planId })
+                  setChoosing(false)
+                  void updateAppointment(uid, picked.id, { planId })
+                }}
+              />
+            )}
             <Link to={`/hoc-vien/${picked.clientId}`} className="flex h-12 items-center justify-center rounded-xl border border-line2 text-sm font-bold">
               Xem hồ sơ
             </Link>
@@ -154,31 +192,49 @@ export default function SchedulePage() {
   )
 }
 
-function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean; onClose: () => void; defaultDate: string; onSaved: () => void }) {
+function ScheduleSheet({
+  open,
+  onClose,
+  defaultDate,
+  defaultClient,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  defaultDate: string
+  defaultClient: string | null
+  onSaved: () => void
+}) {
   const uid = useUid()
   const { data: clients } = useClients(uid)
   const { data: plans } = usePlans(uid)
   const sortedClients = [...clients].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-  const sortedPlans = [...plans].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-
-  const [clientId, setClientId] = useState('')
+  const [clientId, setClientId] = useState(defaultClient ?? '')
   const [date, setDate] = useState(fmt(defaultDate))
   const [time, setTime] = useState('17:30')
   const [planId, setPlanId] = useState<string | null>(null)
   const [repeat, setRepeat] = useState<number[]>([])
+  const [duo, setDuo] = useState(false)
+  const [partnerId, setPartnerId] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
   const cid = clientId || sortedClients[0]?.id || ''
-  const plan = plans.find((p) => p.id === planId)
+  const partners = sortedClients.filter((c) => c.id !== cid)
+  const pid = duo ? (partnerId && partnerId !== cid ? partnerId : partners[0]?.id ?? '') : ''
+  // Chỉ giáo án của học viên này (và người tập cùng), rồi mẫu chung
+  const sortedPlans = plansFor(plans, pid ? [cid, pid] : [cid])
+  // Đổi học viên thì giáo án riêng của người trước không còn được chọn
+  const plan = sortedPlans.find((p) => p.id === planId)
 
   async function save() {
     const iso = parseVN(date)
     if (!cid) return setErr('Chưa có học viên nào.')
+    if (duo && !pid) return setErr('Cần ít nhất 2 học viên để xếp buổi tập đôi.')
     if (!iso) return setErr('Ngày chưa đúng, ví dụ 11/12/2026.')
     if (!/^\d{1,2}:\d{2}$/.test(time)) return setErr('Giờ chưa đúng, ví dụ 06:00.')
     setBusy(true)
-    await addAppointment(uid, { clientId: cid, planId, date: iso, time: time.padStart(5, '0'), repeat: [...repeat].sort() })
+    await addAppointment(uid, { clientId: cid, planId: plan?.id ?? null, date: iso, time: time.padStart(5, '0'), repeat: [...repeat].sort(), partnerId: pid || null })
     setBusy(false)
     onSaved()
   }
@@ -195,6 +251,26 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
           ))}
         </select>
       </label>
+      <div className="grid grid-cols-2 gap-2">
+        <Chip on={!duo} onClick={() => setDuo(false)}>
+          Tập 1 kèm 1
+        </Chip>
+        <Chip on={duo} onClick={() => setDuo(true)}>
+          Tập đôi (2 người)
+        </Chip>
+      </div>
+      {duo && (
+        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
+          Người tập cùng
+          <select value={pid} onChange={(e) => setPartnerId(e.target.value)} className="h-12 rounded-xl border border-line bg-field px-3 text-[15px] text-ink">
+            {partners.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2.5">
         <Field label="Ngày" value={date} onChange={(e) => setDate(e.target.value)} placeholder="dd/mm/yyyy" inputClass="bg-field" />
         <Field label="Giờ" type="time" value={time} onChange={(e) => setTime(e.target.value)} inputClass="bg-field" />
@@ -207,11 +283,11 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
             {plan ? 'Sửa giáo án' : 'Soạn giáo án'}
           </Link>
         </div>
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setPlanId(null)}
-            className={cx('h-10 shrink-0 rounded-full border px-3 text-[13px] font-bold', planId === null ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
+            className={cx('min-h-10 rounded-full border px-3 text-[13px] font-bold', !plan ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
           >
             Không dùng
           </button>
@@ -220,9 +296,10 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
               key={p.id}
               type="button"
               onClick={() => setPlanId(p.id)}
-              className={cx('h-10 shrink-0 rounded-full border px-3 text-[13px] font-bold whitespace-nowrap', planId === p.id ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
+              className={cx('min-h-10 max-w-full rounded-full border px-3 text-left text-[13px] font-bold', planId === p.id ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
             >
               {p.name}
+              {!p.clientId && <span className="font-medium opacity-70"> · mẫu</span>}
             </button>
           ))}
         </div>
