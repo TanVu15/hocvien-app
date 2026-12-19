@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useUid } from '../lib/auth'
 import { addAppointment, deleteAppointment, updateAppointment, useAppointments, useClients, usePlans, useWorkouts } from '../lib/db'
 import { addDays, DOW_LONG, DOW_SHORT, fmt, fmtShort, parseVN, pkgStatus, startOfWeek, today, weekday } from '../lib/dates'
 import { onDay, repeatLabel } from '../lib/schedule'
+import { plansFor } from '../lib/plans'
 import PlanPicker from '../components/PlanPicker'
 import { BigTitle, Button, Chip, Empty, Field, Label, Screen, Sheet, cx } from '../components/ui'
 import type { Appointment } from '../lib/types'
@@ -17,8 +18,11 @@ export default function SchedulePage() {
   const { data: plans } = usePlans(uid)
   const { data: workouts } = useWorkouts(uid)
 
+  const [params] = useSearchParams()
+  // Mở từ hồ sơ học viên (?hv=): mở luôn bảng lên lịch cho người đó
+  const fromClient = params.get('hv')
   const [day, setDay] = useState(today())
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(Boolean(fromClient))
   const [picked, setPicked] = useState<Appointment | null>(null)
   const [choosing, setChoosing] = useState(false)
 
@@ -119,6 +123,7 @@ export default function SchedulePage() {
         open={open}
         onClose={() => setOpen(false)}
         defaultDate={day}
+        defaultClient={fromClient}
         onSaved={() => setOpen(false)}
       />
 
@@ -143,7 +148,7 @@ export default function SchedulePage() {
             </button>
             {choosing && (
               <PlanPicker
-                plans={plans}
+                plans={plansFor(plans, picked.partnerId ? [picked.clientId, picked.partnerId] : [picked.clientId])}
                 value={picked.planId}
                 noneLabel="Không dùng giáo án"
                 onPick={(p) => {
@@ -187,14 +192,24 @@ export default function SchedulePage() {
   )
 }
 
-function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean; onClose: () => void; defaultDate: string; onSaved: () => void }) {
+function ScheduleSheet({
+  open,
+  onClose,
+  defaultDate,
+  defaultClient,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  defaultDate: string
+  defaultClient: string | null
+  onSaved: () => void
+}) {
   const uid = useUid()
   const { data: clients } = useClients(uid)
   const { data: plans } = usePlans(uid)
   const sortedClients = [...clients].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-  const sortedPlans = [...plans].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-
-  const [clientId, setClientId] = useState('')
+  const [clientId, setClientId] = useState(defaultClient ?? '')
   const [date, setDate] = useState(fmt(defaultDate))
   const [time, setTime] = useState('17:30')
   const [planId, setPlanId] = useState<string | null>(null)
@@ -208,6 +223,8 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
   const plan = plans.find((p) => p.id === planId)
   const partners = sortedClients.filter((c) => c.id !== cid)
   const pid = duo ? (partnerId && partnerId !== cid ? partnerId : partners[0]?.id ?? '') : ''
+  // Chỉ giáo án của học viên này (và người tập cùng), rồi mẫu chung
+  const sortedPlans = plansFor(plans, pid ? [cid, pid] : [cid])
 
   async function save() {
     const iso = parseVN(date)
@@ -281,6 +298,7 @@ function ScheduleSheet({ open, onClose, defaultDate, onSaved }: { open: boolean;
               className={cx('min-h-10 max-w-full rounded-full border px-3 text-left text-[13px] font-bold', planId === p.id ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
             >
               {p.name}
+              {!p.clientId && <span className="font-medium opacity-70"> · mẫu</span>}
             </button>
           ))}
         </div>

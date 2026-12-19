@@ -2,13 +2,14 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, ty
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, ChevronDown, ClipboardList, Users, X } from 'lucide-react'
 import { useUid } from '../lib/auth'
-import { saveWorkout, useAppointments, useClients, usePlans } from '../lib/db'
-import { clock, today } from '../lib/dates'
+import { saveWorkout, useAppointments, useClients, usePlans, useWorkouts } from '../lib/db'
+import { clock, fmtShort, today } from '../lib/dates'
 import { alternativesFor } from '../lib/alternatives'
 import RestTimer, { type RestTimerHandle } from '../components/RestTimer'
 import PlanPicker from '../components/PlanPicker'
 import { Screen, Sheet, Spinner, cx } from '../components/ui'
 import { partnerIn } from '../lib/schedule'
+import { lastFor, lastPerformance, plansFor } from '../lib/plans'
 import type { Client, Plan, WorkoutExercise } from '../lib/types'
 
 interface Draft {
@@ -214,8 +215,8 @@ export default function WorkoutPage() {
           uid={uid}
           client={c}
           partner={partner ? people[1 - i] : undefined}
-          plans={plans}
-          apptPlanId={appt?.planId ?? null}
+          plans={plansFor(plans, [c.id])}
+          apptPlanId={(i === 0 ? params.get('plan') : null) ?? appt?.planId ?? null}
           startedAt={startedAt}
           pool={pool}
           timer={timer}
@@ -263,18 +264,22 @@ function Session({
       planName: plan?.name ?? '',
       exercises: fromPlan(plan),
       note: '',
-      // Tập đôi chung giáo án: mặc định không ghi ngược, kẻo mức tạ người này đè người kia.
-      saveBack: !partner,
+      // Giáo án giờ là của riêng từng học viên (mẫu chung thì tạo bản riêng khi lưu),
+      // nên tập đôi cũng ghi ngược được mà không đè mức tạ của người kia.
+      saveBack: true,
       partnerId: partner?.id ?? null,
     }
   })
   const [swap, setSwap] = useState(-1)
   const [choosing, setChoosing] = useState(false)
+  // Mức tạ / số lần lần trước của từng bài — hiện dưới tên bài và tự điền khi tích set
+  const { data: history } = useWorkouts(uid, client.id)
+  const last = useMemo(() => lastPerformance(history), [history])
 
   // Thêm người tập đôi giữa chừng: ghi vào nháp để mở lại vẫn là buổi đôi.
   const pid = partner?.id ?? null
   useEffect(() => {
-    setDraft((x) => (x.partnerId === pid ? x : { ...x, partnerId: pid, saveBack: pid ? false : x.saveBack }))
+    setDraft((x) => (x.partnerId === pid ? x : { ...x, partnerId: pid }))
   }, [pid])
 
   // Lưu nháp liên tục: lỡ tắt app vẫn mở lại được. Chỉ lưu khi đã ghi gì đó —
@@ -328,11 +333,19 @@ function Session({
     const e = d.exercises[ei]
     const s = e.sets[si]
     const nowDone = !s.done
-    const filled = nowDone
-      ? { done: true, kg: s.kg || e.plan?.kg || '', reps: s.reps || e.plan?.reps || '' }
-      : { done: false }
+    const filled = nowDone ? { done: true, kg: s.kg || hint(e, si, 'kg'), reps: s.reps || hint(e, si, 'reps') } : { done: false }
     setEx(ei, (x) => ({ ...x, sets: x.sets.map((y, k) => (k === si ? { ...y, ...filled } : y)) }))
     if (nowDone) timer.current?.start()
+  }
+
+  /**
+   * Gợi ý kg / reps cho một set: set trước trong buổi này (nếu đã ghi) → cùng set
+   * lần tập trước → set cuối lần trước → số trong giáo án.
+   */
+  function hint(e: WorkoutExercise, si: number, k: 'kg' | 'reps'): string {
+    const prev = si > 0 ? e.sets[si - 1][k] : ''
+    const lp = lastFor(last, e.name)?.sets
+    return prev || lp?.[si]?.[k] || lp?.[lp.length - 1]?.[k] || (k === 'kg' ? e.plan?.kg : e.plan?.reps) || ''
   }
 
   const plan = plans.find((p) => p.id === d.planId)
@@ -393,6 +406,18 @@ function Session({
                 </button>
               </div>
 
+              {(() => {
+                const lp = lastFor(last, ex.name)
+                return lp ? (
+                  <span className="-mt-1 text-[13px] text-soft">
+                    Lần trước {fmtShort(lp.date)}:{' '}
+                    <span className="font-semibold text-lime-hi">
+                      {lp.sets.map((x) => `${x.kg || '–'}×${x.reps || '–'}`).join(' · ')}
+                    </span>
+                  </span>
+                ) : null
+              })()}
+
               {swapping && (
                 <div className="flex flex-col gap-1.5 rounded-xl bg-field p-2.5">
                   <span className="text-xs text-mute">Máy bận hay học viên đau? Chọn bài thay, hoặc gõ tên mới ở trên</span>
@@ -429,7 +454,7 @@ function Session({
                       inputMode={k === 'kg' ? 'decimal' : 'numeric'}
                       aria-label={k === 'kg' ? 'Mức tạ (kg)' : 'Số lần'}
                       value={s[k]}
-                      placeholder={(k === 'kg' ? p?.kg : p?.reps) || (si > 0 ? ex.sets[si - 1][k] : '') || (k === 'kg' ? 'kg' : 'lần')}
+                      placeholder={hint(ex, si, k) || (k === 'kg' ? 'kg' : 'lần')}
                       onChange={(e) => setEx(ei, (x) => ({ ...x, sets: x.sets.map((y, j) => (j === si ? { ...y, [k]: e.target.value } : y)) }))}
                       className={cx(
                         'h-11 min-w-0 rounded-[10px] border px-3 text-base font-semibold text-ink outline-none focus:border-lime',

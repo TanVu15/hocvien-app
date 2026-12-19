@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Plus, X } from 'lucide-react'
 import { useUid } from '../lib/auth'
-import { deletePlan, savePlan, useAppointments, useClients, usePlans } from '../lib/db'
+import { deletePlan, savePlan, useClients, usePlans } from '../lib/db'
 import { alternativesFor } from '../lib/alternatives'
-import { BigTitle, Button, Empty, Screen, Spinner, TopBar, cx } from '../components/ui'
+import { BigTitle, Button, Empty, Label, Screen, Spinner, TopBar, cx } from '../components/ui'
 import type { Plan, PlanItem } from '../lib/types'
 
 const STARTERS: Omit<Plan, 'id' | 'updatedAt'>[] = [
@@ -54,10 +54,16 @@ export default function PlansPage() {
 function PlanList() {
   const uid = useUid()
   const { data: plans, loading } = usePlans(uid)
-  const { data: appts } = useAppointments(uid)
   const { data: clients } = useClients(uid)
   const [busy, setBusy] = useState(false)
   const sorted = [...plans].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+  // Giáo án của từng học viên (theo tên học viên), rồi nhóm mẫu chung
+  const groups = [
+    ...[...clients]
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+      .map((c) => ({ key: c.id, clientId: c.id, title: c.name, plans: sorted.filter((p) => p.clientId === c.id) })),
+    { key: 'mau', clientId: null, title: 'Mẫu chung · nhân bản cho học viên', plans: sorted.filter((p) => !p.clientId || !clients.some((c) => c.id === p.clientId)) },
+  ].filter((g) => g.plans.length)
 
   async function seed() {
     setBusy(true)
@@ -68,7 +74,7 @@ function PlanList() {
   return (
     <Screen nav>
       <BigTitle
-        kicker="Soạn sẵn, sửa lúc nào cũng được"
+        kicker="Mỗi học viên một bộ giáo án riêng"
         title="Giáo án"
         right={
           <Link to="/giao-an/moi" aria-label="Giáo án mới" className="flex size-12 items-center justify-center rounded-2xl bg-lime text-bg">
@@ -95,20 +101,27 @@ function PlanList() {
             Chưa có giáo án nào.
           </Empty>
         ) : (
-          sorted.map((p) => {
-            const users = new Set(appts.filter((a) => a.planId === p.id).flatMap((a) => (a.partnerId ? [a.clientId, a.partnerId] : [a.clientId])))
-            const names = clients.filter((c) => users.has(c.id)).map((c) => c.name.split(' ').slice(-2).join(' '))
-            return (
-              <Link key={p.id} to={`/giao-an/${p.id}`} className="flex flex-col gap-1.5 rounded-[18px] bg-card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[17px] font-bold">{p.name}</span>
-                  <span className="text-[13px] text-mute">{p.items.length} bài</span>
-                </div>
-                <span className="truncate text-[13px] text-soft">{p.items.map((i) => i.name).filter(Boolean).join(' · ') || 'Chưa có bài'}</span>
-                {names.length > 0 && <span className="truncate text-xs text-mute">Đang dùng cho {names.join(', ')}</span>}
-              </Link>
-            )
-          })
+          groups.map((g) => (
+            <section key={g.key} className="flex flex-col gap-2">
+              <div className="flex items-center justify-between pt-2">
+                <Label>{g.title}</Label>
+                {g.clientId && (
+                  <Link to={`/hoc-vien/${g.clientId}`} className="text-[13px] font-semibold text-lime">
+                    Hồ sơ
+                  </Link>
+                )}
+              </div>
+              {g.plans.map((p) => (
+                <Link key={p.id} to={`/giao-an/${p.id}`} className="flex flex-col gap-1.5 rounded-[18px] bg-card p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[17px] font-bold">{p.name}</span>
+                    <span className="text-[13px] text-mute">{p.items.length} bài</span>
+                  </div>
+                  <span className="truncate text-[13px] text-soft">{p.items.map((i) => i.name).filter(Boolean).join(' · ') || 'Chưa có bài'}</span>
+                </Link>
+              ))}
+            </section>
+          ))
         )}
       </div>
     </Screen>
@@ -121,10 +134,14 @@ function Editor({ planId }: { planId: string }) {
   const uid = useUid()
   const navigate = useNavigate()
   const { data: plans, loading } = usePlans(uid)
+  const { data: clients } = useClients(uid)
+  const [params] = useSearchParams()
   const isNew = planId === 'moi'
   const existing = plans.find((p) => p.id === planId)
+  const fromClient = params.get('hv')
 
   const [name, setName] = useState('')
+  const [owner, setOwner] = useState<string>(fromClient ?? '')
   const [items, setItems] = useState<PlanItem[]>([blank()])
   const [ready, setReady] = useState(isNew)
   const [swap, setSwap] = useState(-1)
@@ -135,6 +152,7 @@ function Editor({ planId }: { planId: string }) {
     if (ready || loading) return
     if (existing) {
       setName(existing.name)
+      setOwner(existing.clientId ?? '')
       setItems(existing.items.length ? existing.items : [blank()])
     }
     setReady(true)
@@ -160,29 +178,33 @@ function Editor({ planId }: { planId: string }) {
     setBusy(true)
     const id = await savePlan(uid, {
       id: isNew ? undefined : planId,
+      clientId: owner || null,
       name: name.trim() || 'Giáo án chưa đặt tên',
       items: items.filter((x) => x.name.trim()).map((x) => ({ ...x, name: x.name.trim() })),
     })
     setBusy(false)
     setDirty(false)
-    if (isNew) navigate(`/giao-an/${id}`, { replace: true })
+    if (isNew) navigate(`/giao-an/${id}${fromClient ? `?hv=${fromClient}` : ''}`, { replace: true })
   }
 
   async function duplicate() {
-    const id = await savePlan(uid, { name: `${name.trim() || 'Giáo án'} (bản sao)`, items })
-    navigate(`/giao-an/${id}`, { replace: true })
+    const id = await savePlan(uid, { clientId: owner || null, name: `${name.trim() || 'Giáo án'} (bản sao)`, items })
+    navigate(`/giao-an/${id}${fromClient ? `?hv=${fromClient}` : ''}`, { replace: true })
   }
 
   async function remove() {
     if (!confirm('Xoá giáo án này? Các lịch đang gắn sẽ thành "chưa gắn giáo án".')) return
     await deletePlan(uid, planId)
-    navigate('/giao-an', { replace: true })
+    navigate(backTo, { replace: true })
   }
+
+  const backTo = fromClient ? `/hoc-vien/${fromClient}` : '/giao-an'
+  const ownerClient = clients.find((c) => c.id === owner)
 
   if (!ready)
     return (
       <Screen>
-        <TopBar back="/giao-an" title="Giáo án" />
+        <TopBar back={backTo} title="Giáo án" />
         <Spinner />
       </Screen>
     )
@@ -190,7 +212,7 @@ function Editor({ planId }: { planId: string }) {
   if (!isNew && !existing)
     return (
       <Screen>
-        <TopBar back="/giao-an" title="Giáo án" />
+        <TopBar back={backTo} title="Giáo án" />
         <div className="px-5">
           <Empty>Giáo án này đã bị xoá.</Empty>
         </div>
@@ -200,9 +222,9 @@ function Editor({ planId }: { planId: string }) {
   return (
     <div className="mx-auto flex h-dvh w-full max-w-md flex-col bg-bg">
       <TopBar
-        back="/giao-an"
+        back={backTo}
         title={isNew ? 'Giáo án mới' : 'Sửa giáo án'}
-        sub={dirty ? 'Có thay đổi chưa lưu' : 'Soạn sẵn, sửa lúc nào cũng được'}
+        sub={dirty ? 'Có thay đổi chưa lưu' : ownerClient ? `Của ${ownerClient.name}` : 'Mẫu chung'}
         right={
           !isNew && (
             <button type="button" onClick={remove} className="h-11 px-3 text-sm font-semibold text-warn">
@@ -223,6 +245,26 @@ function Editor({ planId }: { planId: string }) {
             placeholder="Ví dụ: Ngực + tay sau"
             className="h-11 border-b border-line2 bg-transparent text-[22px] font-extrabold text-ink outline-none focus:border-lime"
           />
+        </label>
+        <label className="flex items-center justify-between gap-3 text-[13px] text-soft">
+          Của học viên
+          <select
+            value={owner}
+            onChange={(e) => {
+              setOwner(e.target.value)
+              setDirty(true)
+            }}
+            className="h-10 min-w-0 max-w-[60%] rounded-xl border border-line bg-field px-3 text-[15px] font-semibold text-ink"
+          >
+            <option value="">Mẫu chung (không của ai)</option>
+            {[...clients]
+              .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
         </label>
         <span className="text-[13px] text-mute">{items.filter((x) => x.name.trim()).length} bài</span>
 
@@ -315,9 +357,15 @@ function Editor({ planId }: { planId: string }) {
         </button>
       </div>
       <div className="grid grid-cols-2 gap-2.5 border-t border-line bg-sheet px-5 pb-[max(22px,env(safe-area-inset-bottom))] pt-3">
-        <Button tone="ghost" className="h-[52px] text-[15px]" onClick={duplicate} disabled={isNew}>
-          Nhân bản
-        </Button>
+        {!isNew && !dirty && existing?.clientId ? (
+          <Button tone="ghost" className="h-[52px] text-[15px]" onClick={() => navigate(`/hoc-vien/${existing.clientId}/tap?plan=${existing.id}`)}>
+            Tập buổi này
+          </Button>
+        ) : (
+          <Button tone="ghost" className="h-[52px] text-[15px]" onClick={duplicate} disabled={isNew}>
+            Nhân bản
+          </Button>
+        )}
         <Button className="h-[52px] text-[15px]" onClick={save} disabled={busy}>
           {busy ? 'Đang lưu…' : 'Lưu giáo án'}
         </Button>

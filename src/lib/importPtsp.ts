@@ -148,8 +148,8 @@ export interface TrainingImportResult {
 
 /**
  * Chép giáo án và nhật ký buổi tập của PTSp sang app mới:
- *  - Mỗi buổi trong tuần đầu của giáo án ĐANG DÙNG → một Giáo án
- *    ("Tên học viên · Tên giáo án · Buổi …"), kg gợi ý = mức tạ nặng nhất lần tập gần nhất.
+ *  - Mỗi buổi trong tuần đầu của giáo án ĐANG DÙNG → một Giáo án RIÊNG của học viên
+ *    ("Tên giáo án · Buổi …"), kg gợi ý = mức tạ nặng nhất lần tập gần nhất.
  *  - Mỗi log buổi tập (mọi giáo án, kể cả đã lưu trữ) → một buổi trong Lịch sử,
  *    đủ từng set (kg × reps), ghi chú PT giữ nguyên.
  * Mã tài liệu cố định theo mã bên PTSp nên chạy lại không bị trùng. Chỉ ĐỌC PTSp.
@@ -175,8 +175,6 @@ export async function importTrainingFromPtsp(uid: string): Promise<TrainingImpor
   for (const cd of snap.docs) {
     const target = doc(db, ROOT, uid, 'clients', cd.id)
     if (!(await getDoc(target)).exists()) continue
-    const clientName = ((cd.data() as OldClient).name ?? '').trim() || 'Học viên'
-    const shortName = clientName.split(/\s+/).slice(-2).join(' ')
 
     const programs = await getDocs(collection(db, 'clients', cd.id, 'programs'))
     for (const pd of programs.docs) {
@@ -208,7 +206,8 @@ export async function importTrainingFromPtsp(uid: string): Promise<TrainingImpor
           }
           const label = sessions.length > 1 ? ` · ${s.name?.trim() || `Buổi ${i + 1}`}` : ''
           await setDoc(ref, {
-            name: `${shortName} · ${progName}${label}`,
+            clientId: cd.id,
+            name: `${progName}${label}`,
             items: (s.exercises ?? []).map((e) => ({
               name: nameOf(e.exerciseId),
               sets: String(e.sets ?? 3),

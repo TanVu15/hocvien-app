@@ -68,6 +68,8 @@ export interface PlanItem {
 
 export interface Plan {
   id: string
+  /** Học viên sở hữu giáo án; trống = giáo án mẫu dùng chung để nhân bản */
+  clientId?: string | null
   name: string
   items: PlanItem[]
   updatedAt: number

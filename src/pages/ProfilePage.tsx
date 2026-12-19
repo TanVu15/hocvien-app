@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ChevronRight, MessageCircle, Pause, Phone, Play, Plus, Salad } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ChevronRight, ClipboardList, MessageCircle, Pause, Phone, Play, Plus, Salad } from 'lucide-react'
 import { useUid } from '../lib/auth'
-import { useAppointments, useClient, usePlans, useWeights, useWorkouts } from '../lib/db'
+import { savePlan, useAppointments, useClient, usePlans, useWeights, useWorkouts } from '../lib/db'
 import { fmt, fmtDay, fmtShort, pkgStatus, today, DOW_SHORT, weekday } from '../lib/dates'
 import { nextFor } from '../lib/schedule'
 import { Avatar, Bar, Card, Empty, Label, Screen, Spinner, TopBar, cx, toneOf, vn } from '../components/ui'
@@ -29,6 +29,18 @@ export default function ProfilePage() {
   const sortedW = useMemo(() => [...weights].sort((a, b) => a.date.localeCompare(b.date)), [weights])
   const recent = useMemo(() => [...workouts].sort((a, b) => b.startedAt - a.startedAt).slice(0, 3), [workouts])
   const next = useMemo(() => nextFor(appts, id), [appts, id])
+  const navigate = useNavigate()
+  const [copying, setCopying] = useState(false)
+  const myPlans = useMemo(() => plans.filter((p) => p.clientId === id).sort((a, b) => a.name.localeCompare(b.name, 'vi')), [plans, id])
+  const templates = useMemo(() => plans.filter((p) => !p.clientId).sort((a, b) => a.name.localeCompare(b.name, 'vi')), [plans])
+
+  async function copyTemplate(planId: string) {
+    const t = templates.find((p) => p.id === planId)
+    if (!t) return
+    setCopying(true)
+    const newId = await savePlan(uid, { clientId: id, name: t.name, items: t.items })
+    navigate(`/giao-an/${newId}?hv=${id}`)
+  }
 
   if (loading)
     return (
@@ -218,6 +230,55 @@ export default function ProfilePage() {
             <Play size={16} fill="currentColor" />
             Bắt đầu buổi tập
           </Link>
+        </Card>
+
+        <Card className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <Label>Giáo án của {c.name.split(' ').slice(-1)[0]}</Label>
+            <Link to={`/lich?hv=${id}`} className="py-1 text-[13px] font-semibold text-lime">
+              Lên lịch
+            </Link>
+          </div>
+          {myPlans.length === 0 && <span className="text-sm text-mute">Chưa có giáo án riêng. Soạn mới hoặc chép từ mẫu bên dưới.</span>}
+          {myPlans.map((p) => (
+            <div key={p.id} className="flex items-center gap-2 rounded-[14px] bg-field p-2.5 pl-3.5">
+              <Link to={`/giao-an/${p.id}?hv=${id}`} className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-[15px] font-bold">{p.name}</span>
+                <span className="truncate text-xs text-mute">
+                  {p.items.length} bài · {p.items.map((i) => i.name).filter(Boolean).join(', ')}
+                </span>
+              </Link>
+              <Link
+                to={`/hoc-vien/${id}/tap?plan=${p.id}`}
+                aria-label={`Tập theo ${p.name}`}
+                className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-lime px-3 text-[13px] font-bold text-bg"
+              >
+                <Play size={14} fill="currentColor" /> Tập
+              </Link>
+            </div>
+          ))}
+          <div className="grid grid-cols-2 gap-2">
+            <Link to={`/giao-an/moi?hv=${id}`} className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-lime-line text-[13px] font-bold text-lime">
+              <Plus size={16} /> Soạn mới
+            </Link>
+            <label className="relative flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line2 text-[13px] font-bold text-soft">
+              <ClipboardList size={16} /> {copying ? 'Đang chép…' : 'Chép từ mẫu'}
+              <select
+                aria-label="Chép từ giáo án mẫu"
+                value=""
+                disabled={copying || templates.length === 0}
+                onChange={(e) => e.target.value && copyTemplate(e.target.value)}
+                className="absolute inset-0 opacity-0"
+              >
+                <option value="">Chọn giáo án mẫu</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </Card>
 
         <div className="flex flex-col gap-2">

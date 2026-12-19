@@ -17,7 +17,8 @@ export default function PlanPicker({
   onPick: (plan: Plan | null) => void
   noneLabel: string
 }) {
-  const sorted = [...plans].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+  // Giữ thứ tự truyền vào (giáo án riêng của học viên trước, mẫu chung sau)
+  const sorted = plans
   const row = (key: string, on: boolean, name: string, sub: string | null, plan: Plan | null) => (
     <button
       key={key}
@@ -41,7 +42,7 @@ export default function PlanPicker({
           p.id,
           p.id === value,
           p.name || 'Giáo án chưa đặt tên',
-          `${p.items.length} bài · ${p.items.map((i) => i.name).filter(Boolean).join(', ')}`,
+          `${p.clientId ? '' : 'Mẫu chung · '}${p.items.length} bài · ${p.items.map((i) => i.name).filter(Boolean).join(', ')}`,
           p,
         ),
       )}
