@@ -220,11 +220,12 @@ function ScheduleSheet({
   const [busy, setBusy] = useState(false)
 
   const cid = clientId || sortedClients[0]?.id || ''
-  const plan = plans.find((p) => p.id === planId)
   const partners = sortedClients.filter((c) => c.id !== cid)
   const pid = duo ? (partnerId && partnerId !== cid ? partnerId : partners[0]?.id ?? '') : ''
   // Chỉ giáo án của học viên này (và người tập cùng), rồi mẫu chung
   const sortedPlans = plansFor(plans, pid ? [cid, pid] : [cid])
+  // Đổi học viên thì giáo án riêng của người trước không còn được chọn
+  const plan = sortedPlans.find((p) => p.id === planId)
 
   async function save() {
     const iso = parseVN(date)
@@ -233,7 +234,7 @@ function ScheduleSheet({
     if (!iso) return setErr('Ngày chưa đúng, ví dụ 11/12/2026.')
     if (!/^\d{1,2}:\d{2}$/.test(time)) return setErr('Giờ chưa đúng, ví dụ 06:00.')
     setBusy(true)
-    await addAppointment(uid, { clientId: cid, planId, date: iso, time: time.padStart(5, '0'), repeat: [...repeat].sort(), partnerId: pid || null })
+    await addAppointment(uid, { clientId: cid, planId: plan?.id ?? null, date: iso, time: time.padStart(5, '0'), repeat: [...repeat].sort(), partnerId: pid || null })
     setBusy(false)
     onSaved()
   }
@@ -286,7 +287,7 @@ function ScheduleSheet({
           <button
             type="button"
             onClick={() => setPlanId(null)}
-            className={cx('min-h-10 rounded-full border px-3 text-[13px] font-bold', planId === null ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
+            className={cx('min-h-10 rounded-full border px-3 text-[13px] font-bold', !plan ? 'border-lime bg-lime text-bg' : 'border-line2 bg-card text-soft')}
           >
             Không dùng
           </button>

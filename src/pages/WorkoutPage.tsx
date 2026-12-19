@@ -9,7 +9,7 @@ import RestTimer, { type RestTimerHandle } from '../components/RestTimer'
 import PlanPicker from '../components/PlanPicker'
 import { Screen, Sheet, Spinner, cx } from '../components/ui'
 import { partnerIn } from '../lib/schedule'
-import { lastFor, lastPerformance, plansFor } from '../lib/plans'
+import { lastFor, lastPerformance, ownVersion, plansFor } from '../lib/plans'
 import type { Client, Plan, WorkoutExercise } from '../lib/types'
 
 interface Draft {
@@ -256,7 +256,7 @@ function Session({
   const [draft, setDraft] = useState<Draft>(() => {
     const saved = loadDraft(id)
     if (saved) return { ...saved, partnerId: partner?.id ?? saved.partnerId ?? null }
-    const plan = plans.find((p) => p.id === apptPlanId) ?? null
+    const plan = ownVersion(plans, plans.find((p) => p.id === apptPlanId) ?? null, id)
     return {
       startedAt,
       date: today(),
@@ -321,8 +321,9 @@ function Session({
   const set = (patch: Partial<Draft>) => setDraft({ ...d, ...patch })
   const setEx = (ei: number, fn: (e: WorkoutExercise) => WorkoutExercise) => set({ exercises: d.exercises.map((e, i) => (i === ei ? fn(e) : e)) })
 
-  function choosePlan(plan: Plan | null) {
+  function choosePlan(picked: Plan | null) {
     setChoosing(false)
+    const plan = ownVersion(plans, picked, id)
     if ((plan?.id ?? null) === d.planId) return
     const untouched = d.exercises.every((e) => e.sets.every((s) => !s.done && !s.kg && !s.reps))
     if (!untouched && !confirm('Đổi giáo án sẽ thay toàn bộ bài đang ghi. Tiếp tục?')) return

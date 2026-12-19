@@ -10,6 +10,15 @@ export function plansFor(plans: Plan[], clientIds: string[]): Plan[] {
 
 export const isTemplate = (p: Plan) => !p.clientId
 
+/**
+ * Mẫu chung đã có bản riêng (cùng tên) của học viên thì dùng bản riêng: lịch vẫn
+ * gắn mẫu, nếu mở lại mẫu thì mất bài đã đổi và khi lưu sẽ đè lên bản riêng.
+ */
+export function ownVersion(plans: Plan[], plan: Plan | null, clientId: string): Plan | null {
+  if (!plan || plan.clientId) return plan
+  return plans.find((p) => p.clientId === clientId && p.name === plan.name) ?? plan
+}
+
 const key = (name: string) => name.trim().toLowerCase()
 
 export interface LastPerf {
