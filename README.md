@@ -14,6 +14,7 @@ App điện thoại cho PT quản lý học viên, code theo bản thiết kế 
 | Giáo án | `/giao-an`, `/giao-an/:id` | Soạn sẵn các buổi (bài, set, rep, kg gợi ý), **Đổi bài** với gợi ý bài thay thế, đổi thứ tự, nhân bản, có 4 giáo án mẫu |
 | Buổi tập | `/buoi-tap`, `/hoc-vien/:id/tap` | Bài đổ sẵn từ giáo án; đổi / bỏ / thêm bài ngay lúc tập; tích ✓ set tự điền tạ theo giáo án và **tự chạy đồng hồ nghỉ** (60s–3 phút, ±15s, rung + kêu khi hết giờ); lưu nháp liên tục; tuỳ chọn ghi các bài đã đổi ngược vào giáo án |
 | Cân nặng | `/hoc-vien/:id/can-nang` | Ghi theo ngày, biểu đồ, nhật ký tăng/giảm |
+| Tài khoản | `/tai-khoan` | Xác minh email, đổi mật khẩu, đăng xuất, xoá tài khoản |
 | Dinh dưỡng | `/dinh-duong` | Lấy từ PTSp: **Chỉ tiêu** (calo/đạm/béo/carb theo cân nặng mới nhất, chiều cao, tuổi, giới, số buổi/tuần), **Thực đơn** theo mục tiêu × ngân sách (đổi món, chỉnh khẩu phần, lưu theo học viên), **Thực phẩm** (macro, so giá đạm chợ Việt), **Bổ sung**; xuất ảnh gửi học viên |
 | Lịch sử | `/hoc-vien/:id/lich-su` | Lịch tháng đánh dấu ngày tập, lọc buổi tập / cân nặng / gói tập, xem chi tiết từng set |
 
@@ -39,6 +40,27 @@ App chạy chung project Firebase **PTSP** (`ptsp-d8402`) với app PTSp cũ, we
    ```
 
 `firestore.rules` ở repo này là bản rules **duy nhất** của project: gồm luật app mới (`hocvien/{uid}/…`) và giữ nguyên luật PTSp. Đừng deploy rules từ repo PTSp nữa, sẽ ghi đè mất phần app mới.
+
+## Đăng nhập
+
+Ai cũng tự tạo được tài khoản bằng email + mật khẩu ở màn đăng nhập; mỗi người chỉ thấy dữ liệu dưới `hocvien/{uid}/` của mình. Trang `/tai-khoan`: xác minh email, đổi mật khẩu, đăng xuất, xoá tài khoản. Hai tài khoản PTSp không có nút xoá vì dùng chung đăng nhập với app cũ; nút chép từ PTSp chỉ hiện với hai tài khoản này.
+
+**Bật Google** (nút đang ẩn cho tới khi làm đủ 4 bước):
+
+1. Firebase Console → Authentication → Sign-in method → bật Google.
+2. Authentication → Settings → Authorized domains → thêm `hocvien-pt.web.app`.
+3. Google Cloud Console → APIs & Services → Credentials → OAuth client "Web client (auto created by Google Service)" → Authorized redirect URIs → thêm `https://hocvien-pt.web.app/__/auth/handler`. Thiếu bước này thì iPhone báo `redirect_uri_mismatch`.
+4. Đặt `VITE_GOOGLE_LOGIN=1` trong `.env.local` rồi deploy lại.
+
+Nếu sau này thêm service worker, phải bỏ qua đường dẫn `/__/`, không thì đăng nhập Google ra màn trắng (lỗi đã gặp ở MyWallet).
+
+**Chạy thử không đụng dữ liệu thật** (cần Java):
+
+```bash
+npx firebase emulators:start --project demo-hocvien --only auth,firestore
+npm run dev:emu        # cửa sổ khác
+npm run test:rules     # kiểm tra tài khoản này không đọc được dữ liệu tài khoản kia
+```
 
 ## Chuyển học viên từ PTSp sang
 

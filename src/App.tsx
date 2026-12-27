@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 import { firebaseConfigured } from './lib/firebase'
 import { Screen, Spinner } from './components/ui'
+import AccountPage from './pages/AccountPage'
 import LoginPage from './pages/LoginPage'
 import ClientsPage from './pages/ClientsPage'
 import ClientFormPage from './pages/ClientFormPage'
@@ -58,6 +59,7 @@ export default function App() {
       <Route path="/hoc-vien/:id/can-nang" element={<WeightPage />} />
       <Route path="/hoc-vien/:id/lich-su" element={<HistoryPage />} />
       <Route path="/hoc-vien/:id/tap" element={<WorkoutPage />} />
+      <Route path="/tai-khoan" element={<AccountPage />} />
       <Route path="/lich" element={<SchedulePage />} />
       <Route path="/giao-an" element={<PlansPage />} />
       <Route path="/giao-an/:planId" element={<PlansPage />} />

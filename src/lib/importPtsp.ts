@@ -17,6 +17,10 @@ import type { Client } from './types'
  * Không lấy: giáo án, log buổi tập, lịch hẹn cũ.
  */
 
+/** Hai tài khoản PT của app PTSp cũ, trùng với isPT() trong firestore.rules. Người khác không có gì để chép. */
+const PTSP_UIDS = ['BCLosipp0EWQr37l72y4hjVuhp22', 'dKXXOmsTKFSwUaZ0VYAmeSnnWcw2']
+export const isPtspAccount = (uid: string) => PTSP_UIDS.includes(uid)
+
 type Ts = { toDate?: () => Date; seconds?: number } | string | number | null | undefined
 
 interface OldClient {
