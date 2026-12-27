@@ -59,6 +59,7 @@ export default function LoginPage() {
       <div className="flex flex-1 flex-col justify-center gap-4 px-6 py-8">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="mb-4 flex flex-col gap-1">
+            <img src="/logo.svg" alt="" className="mb-3 size-16 rounded-2xl" />
             <span className="text-sm font-semibold text-lime">Học viên PT</span>
             <h1 className="text-3xl font-extrabold tracking-tight">{t.title}</h1>
             {mode === 'up' && <p className="text-sm text-mute">Dữ liệu học viên của bạn chỉ mình bạn xem được.</p>}
