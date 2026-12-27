@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { DownloadCloud, LogOut, Plus, Search } from 'lucide-react'
-import { useUid, logout } from '../lib/auth'
+import { DownloadCloud, Plus, Search, UserRound } from 'lucide-react'
+import { useUid } from '../lib/auth'
 import { useAppointments, useClients } from '../lib/db'
 import { fmtDay, fmtShort, pkgStatus, today } from '../lib/dates'
 import { nextFor, nextLabel } from '../lib/schedule'
 import { Avatar, Bar, BigTitle, Empty, Pill, Screen, Spinner, cx, toneOf } from '../components/ui'
 import type { Client } from '../lib/types'
-import { importFromPtsp, importTrainingFromPtsp } from '../lib/importPtsp'
+import { importFromPtsp, importTrainingFromPtsp, isPtspAccount } from '../lib/importPtsp'
 
 type Filter = 'all' | 'active' | 'soon' | 'pause'
 
@@ -96,19 +96,21 @@ export default function ClientsPage() {
         title="Học viên"
         right={
           <div className="flex gap-2">
-            <button
-              type="button"
-              aria-label="Chép học viên từ PTSp"
-              title="Chép học viên từ PTSp"
-              disabled={importing}
-              onClick={runImport}
-              className={cx('flex size-12 items-center justify-center rounded-2xl text-mute hover:bg-card', importing && 'animate-pulse')}
-            >
-              <DownloadCloud size={20} />
-            </button>
-            <button type="button" aria-label="Đăng xuất" onClick={() => logout()} className="flex size-12 items-center justify-center rounded-2xl text-mute hover:bg-card">
-              <LogOut size={20} />
-            </button>
+            {isPtspAccount(uid) && (
+              <button
+                type="button"
+                aria-label="Chép học viên từ PTSp"
+                title="Chép học viên từ PTSp"
+                disabled={importing}
+                onClick={runImport}
+                className={cx('flex size-12 items-center justify-center rounded-2xl text-mute hover:bg-card', importing && 'animate-pulse')}
+              >
+                <DownloadCloud size={20} />
+              </button>
+            )}
+            <Link to="/tai-khoan" aria-label="Tài khoản" className="flex size-12 items-center justify-center rounded-2xl text-mute hover:bg-card">
+              <UserRound size={20} />
+            </Link>
             <Link to="/hoc-vien/moi" aria-label="Thêm học viên" className="flex size-12 items-center justify-center rounded-2xl bg-lime text-bg">
               <Plus size={22} strokeWidth={2.4} />
             </Link>
@@ -158,9 +160,11 @@ export default function ClientsPage() {
                 <Link to="/hoc-vien/moi" className="rounded-xl bg-lime px-4 py-3 text-sm font-bold text-bg">
                   Thêm học viên đầu tiên
                 </Link>
-                <button type="button" disabled={importing} onClick={runImport} className="rounded-xl border border-line px-4 py-3 text-sm font-bold text-ink">
-                  {importing ? 'Đang chép…' : 'Chép học viên từ app PTSp cũ'}
-                </button>
+                {isPtspAccount(uid) && (
+                  <button type="button" disabled={importing} onClick={runImport} className="rounded-xl border border-line px-4 py-3 text-sm font-bold text-ink">
+                    {importing ? 'Đang chép…' : 'Chép học viên từ app PTSp cũ'}
+                  </button>
+                )}
               </div>
             }
           >

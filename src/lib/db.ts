@@ -122,8 +122,28 @@ export async function deleteClient(uid: string, id: string) {
   // Buổi tập đôi mà học viên này là người tập cùng: giữ lịch cho người còn lại
   const duo = await getDocs(query(col(p.appts(uid)), where('partnerId', '==', id)))
   duo.forEach((d) => batch.update(d.ref, { partnerId: null }))
+  // Xoá thư mục con trước: Firestore không tự xoá theo, để sót thì không còn đường nào tìm lại
+  await deleteAll([p.events(uid, id), p.weights(uid, id)])
   batch.delete(ref(p.client(uid, id)))
   await batch.commit()
+}
+
+/** Xoá hết tài liệu trong các collection. Mỗi batch Firestore tối đa 500 thao tác. */
+async function deleteAll(cols: string[][]) {
+  const refs = (await Promise.all(cols.map((c) => getDocs(col(c))))).flatMap((s) => s.docs.map((d) => d.ref))
+  for (let i = 0; i < refs.length; i += 450) {
+    const batch = writeBatch(db)
+    refs.slice(i, i + 450).forEach((r) => batch.delete(r))
+    await batch.commit()
+  }
+}
+
+/** Xoá toàn bộ dữ liệu của một tài khoản. Học viên xoá sau cùng để đứt giữa chừng thì chạy lại vẫn tìm ra thư mục con. */
+export async function wipeUserData(uid: string) {
+  const clients = await getDocs(col(p.clients(uid)))
+  await deleteAll(clients.docs.flatMap((d) => [p.events(uid, d.id), p.weights(uid, d.id)]))
+  await deleteAll([p.appts(uid), p.plans(uid), p.workouts(uid)])
+  await deleteAll([p.clients(uid)])
 }
 
 /* ---------- Gói tập: gia hạn, bảo lưu ---------- */
